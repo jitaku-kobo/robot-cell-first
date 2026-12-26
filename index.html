@@ -130,6 +130,15 @@
   #sigCv { flex: 1; min-width: 0; width: 0; height: 144px; display: block; }
   #sigInfo { padding: 3px 10px 7px; min-height: 28px; line-height: 1.5; color: #c4ccd6; }
   #ioDI, #ioDO { grid-template-columns: repeat(2, 1fr); }
+  /* コンベア側の設定（触れる数字）と、PLC の動き（説明だけ） */
+  .setrow { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+  .setrow span { flex: 1; } .setrow i { width: 34px; font-style: normal; color: var(--muted); font-size: 12px; }
+  .setrow input { width: 76px; text-align: right; font-size: 15px !important; padding: 6px !important; border-color: var(--accent) !important; }
+  .setrow input:disabled { opacity: .45; border-color: var(--line) !important; }
+  #plcDesc { margin: 0; padding-left: 18px; line-height: 1.75; color: #c4ccd6; font-size: 12px; }
+  #plcDesc b { color: var(--text); font-weight: 600; } #plcDesc.off { opacity: .4; }
+  #plcState.warn { color: var(--warn); }
+  #plcAdv summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   #ioDI .lb, #ioDO .lb { justify-content: flex-start; padding-left: 8px; font-size: 11px; white-space: nowrap; }
 
   @media (max-width: 1150px) {
@@ -374,13 +383,13 @@
         <div class="io" id="ioDI"></div>
         <div class="io-h">DO 外部出力（ロボット → PLC。クリックで強制出力）</div>
         <div class="io" id="ioDO"></div>
-        <div class="small">流れ: DO1 運転指令 → コンベアがワークを運ぶ → DI1 ワーク到着 → ロボットが取りに行く（その間 DO3 取り出し中 でコンベアは止まる）。<br>用途の名前と流れは、サンプルと初期の PLC ロジックでの使い方です。PLC のルールを書き換えた信号は番号だけになります。</div>
+        <div class="small">流れ: DO1 運転指令 → コンベアがワークを運ぶ → DI1 ワーク到着 → ロボットが取りに行く（その間 DO3 取り出し中 でコンベアは止まる）。<br>用途の名前と流れは、サンプルと初期の PLC ロジックでの使い方です。PLC の式を書き換えた信号は番号だけになります。</div>
       </section>
       <section>
         <h2>ワーク</h2>
         <div class="row"><button id="workResetBtn" class="grow">ワークを片付ける（コンベア端に1個置く）</button></div>
         <div class="row">置いた数 <b id="doneCount" class="mono">0</b> 個 <span id="workState" class="small" style="margin-left:auto"></span></div>
-        <div class="small">ワークは60mm角。供給はコンベアから（取り出し位置 X900 Y-470）。置き場（緑）は X800〜1000 Y180。投入の設定は「PLC・コンベア」タブ。</div>
+        <div class="small">ワークは60mm角。供給はコンベアから（取り出し位置 X900 Y-470）。置き場（緑）は X800〜1000 Y180。流す間隔などの設定は「PLC・コンベア」タブ。</div>
       </section>
     </div>
 
@@ -451,7 +460,24 @@
     <!-- ===== PLC・コンベア ===== -->
     <div class="tab" id="tab-plc">
       <section>
-        <h2>コンベア（すべて +Y 方向へ流れる）</h2>
+        <h2>コンベア側の設定（数字を変えるとすぐ反映）</h2>
+        <label class="setrow"><span>コンベアの速さ</span><input type="number" id="convSpd" min="10" max="1000" step="10"><i>mm/s</i></label>
+        <label class="setrow"><span>ワークを流す間隔</span><input type="number" id="convInt" min="0.5" step="0.5"><i>秒</i></label>
+        <label class="setrow"><span>赤（NG）の割合</span><input type="number" id="convRed" min="0" max="100" step="5"><i>%</i></label>
+        <label class="setrow"><span>端に着いてから「到着」を出すまで</span><input type="number" id="plcDelay" min="0" max="5" step="0.1"><i>秒</i></label>
+      </section>
+      <section>
+        <h2>PLC の動き（説明）<span id="plcState" class="small" style="margin-left:8px"></span></h2>
+        <ul id="plcDesc">
+          <li>ロボットの <b>DO1 運転指令</b> が ON の間、コンベアを動かす</li>
+          <li>ワークが端に着いたら入口コンベアを止め、<b><span id="descDelay">0.5</span> 秒後</b>に <b>DI1 ワーク到着</b> を出す</li>
+          <li>ロボットの <b>DO3 取り出し中</b> が ON の間は、次のワークを流さない</li>
+          <li>端のワークが赤なら <b>DI3 赤ワーク</b> を出す</li>
+          <li>出口が空いていれば <b>DI2 / DI4 載せてよい</b> を出す</li>
+        </ul>
+      </section>
+      <section>
+        <h2>コンベアの状態</h2>
         <div class="io-h">入口コンベア 1（X900、Y-1400 → -440、端で停止）</div>
         <div class="io sm">
           <span class="lb" id="lampCONV1"><i></i>CONV1</span>
@@ -475,16 +501,13 @@
           <span class="lb">搬出 <b id="shipped3" class="mono">0</b></span>
         </div>
         <div class="row"><label><input type="checkbox" data-down="3"> 下流が受け取る（OFF で溜まる）</label></div>
-        <div class="row">速度 <input type="number" id="convSpd" min="10" max="1000" step="10" style="width:70px"> mm/s
-          <button id="convManual" class="grow">手動運転 OFF</button></div>
-        <div class="row"><label><input type="checkbox" id="convFeed"> 入口が空いたらワークを投入</label>
-          間隔 <input type="number" id="convInt" min="0.5" step="0.5" style="width:56px"> 秒</div>
-        <div class="row">赤（NG）の割合 <input type="number" id="convRed" min="0" max="100" step="5" style="width:60px"> %</div>
+        <div class="row"><label><input type="checkbox" id="convFeed"> 入口が空いたらワークを投入</label></div>
         <div class="row"><button id="convClear" class="grow">コンベア上のワークを片付ける</button></div>
-        <div class="small">入口: ワークは端のストッパー（Y-470 で停止）まで流れ、前のワークに詰まって並びます。端の反対側にある色センサー SEN5 は、端のワークが赤のとき ON。出口: ロボットが Y+470 に載せると先端へ流れ、下流が受け取ると消えて搬出数が増えます。手動運転（全コンベア）は PLC 停止中だけ使えます。</div>
+        <div class="small">入口: ワークは端のストッパー（Y-470 で停止）まで流れ、前のワークに詰まって並びます。端の反対側にある色センサー SEN5 は、端のワークが赤のとき ON。出口: ロボットが Y+470 に載せると先端へ流れ、下流が受け取ると消えて搬出数が増えます。</div>
       </section>
-      <section>
-        <h2>PLC ロジック</h2>
+      <section><details id="plcAdv">
+        <summary>くわしい設定（式を直接書く）</summary>
+        <div class="small" style="margin:6px 0"><b>=</b> の入った式の行だけが動きに効きます。<b>!</b> で始まる行は説明のメモで、書き換えても動きは変わりません。</div>
         <div class="row"><label><input type="checkbox" id="plcRun"> PLC 運転</label><span id="plcMsg" class="small" style="margin-left:auto"></span></div>
         <textarea id="plcText" spellcheck="false" style="width:100%;height:210px;resize:vertical"></textarea>
         <div class="row"><button id="plcApply" class="grow">反映</button><button id="plcReset">初期ロジックに戻す</button></div>
@@ -496,7 +519,9 @@
           条件: DI DO RI RO M SEN CONV の [n] を AND / OR / NOT / ( ) でつなぐ<br>
           例: DI[1] = SEN[1] DELAY 0.5 ／ M[1] = (DO[2] OR M[1]) AND NOT DI[8]（自己保持）<br>
           PLC が書き込む DI は、I/O 画面で手動切り替えできません（枠が黄色）。</div>
-      </section>
+        <div class="row" style="margin-top:8px"><button id="convManual" class="grow">手動運転 OFF</button></div>
+        <div class="small">手動運転（全コンベア）は、「PLC 運転」を外したときだけ使えます。</div>
+      </details></section>
     </div>
   </aside>
 </div>
@@ -685,7 +710,7 @@ const DEFAULT_PLC = [
   "!--- コンベア ---",
   "!運転指令 DO[1] が ON で、端にワークが無く、取り出し中 DO[3] でないとき流す",
   "CONV[1] = DO[1] AND NOT SEN[1] AND NOT DO[3]",
-  "!ワーク到着: 端のセンサーが 0.5 秒続けて ON なら DI[1] を ON",
+  "!ワーク到着: 端のセンサーが決めた秒数だけ続けて ON なら DI[1] を ON",
   "DI[1] = SEN[1] DELAY 0.5",
 ].join("\n");
 const PLC_OUTFEED = [
@@ -1904,13 +1929,16 @@ const ruleOf = (text, k, n) => {            // PLC のルールのうち、そ�
   return hit;
 };
 // PLC が出す信号は、初期ロジックのままのときだけ用途の名前を出す
-const sameRule = (k, n) => ruleOf(state.plc.text, k, n).replace(/\s+/g, "") === ruleOf(DEFAULT_PLC_ALL, k, n).replace(/\s+/g, "");
+const DELAY_RE = /^(\s*DI\[\s*1\s*\]\s*=.*\sDELAY\s+)(\d+(?:\.\d+)?)(\s*;?\s*)$/im;     // 「到着」を出すまでの秒数
+const ruleKey = (l) => l.replace(DELAY_RE, "$1#$3").replace(/[\s;]+/g, "").toUpperCase();   // 秒数だけの違いは同じとみなす
+const sameRule = (k, n) => ruleKey(ruleOf(state.plc.text, k, n)) === ruleKey(ruleOf(DEFAULT_PLC_ALL, k, n));
+const ruleSet = (t) => t.split(/\r?\n/).filter((l) => l.trim() && !l.trim().startsWith("!")).map(ruleKey).join("\n");
 const sigName = (g) => (g.k === "DI" && !sameRule(g.k, g.n) ? "（変更したルール）" : g.name);
 $("sigRows").innerHTML = SIGS.map((g, i) => `<div class="sg" data-i="${i}"><i></i><span class="id" style="color:${SIG_COL[g.by]}">${g.k}${g.n}</span><span class="nm"></span><span class="to">${g.to}</span></div>`).join("");
 const sigEls = [...$("sigRows").children];
 function sigInfo(extra = "") {
   const g = SIGS[sigSel];
-  const desc = g.k === "DI" && !sameRule(g.k, g.n) ? "「PLC・コンベア」画面でルールを書き換えた信号" : g.desc;
+  const desc = g.k === "DI" && !sameRule(g.k, g.n) ? "「PLC・コンベア」画面で式を書き換えた信号" : g.desc;
   $("sigInfo").innerHTML = `<b style="color:${SIG_COL[g.by]}">${g.k}${g.n} ${escapeHtml(sigName(g))}</b>：${desc}${extra ? `　<b>${extra}</b>` : ""}`;
   sigEls.forEach((el, i) => el.classList.toggle("sel", i === sigSel));
 }
@@ -1990,9 +2018,22 @@ function syncPlcUi() {
   $("convRed").value = state.conv.redPct;
   $("convManual").disabled = state.plc.run;
   $("plcMsg").textContent = state.plc.run ? `${plcRules.length} ルールで運転中` : "停止中";
+  const m = state.plc.text.match(DELAY_RE), same = ruleSet(state.plc.text) === ruleSet(DEFAULT_PLC_ALL);
+  $("plcDelay").disabled = !m; $("plcDelay").value = $("descDelay").textContent = m ? m[2] : "";
+  $("plcState").textContent = !state.plc.run ? "PLC は停止中" : same ? "" : "式を変更中（下の説明と違うことがあります）";
+  $("plcState").classList.toggle("warn", !state.plc.run || !same);
+  $("plcDesc").classList.toggle("off", !state.plc.run || !same);
   $("boxM").style.display = /\bM\[/.test(state.plc.text.replace(/^\s*!.*$/gm, "")) ? "" : "none";   // M を使うルールがあるときだけ
   refreshSigNames();
 }
+$("plcDelay").addEventListener("change", () => {
+  const sec = parseFloat($("plcDelay").value), v = String(Number.isFinite(sec) ? +Math.max(0, Math.min(5, sec)).toFixed(2) : 0.5);
+  const put = (t) => t.replace(DELAY_RE, (_, a, b, c) => a + v + c), draft = $("plcText").value;
+  const editing = draft !== state.plc.text;             // 式の欄を書きかけなら、その内容は残す
+  state.plc.text = put(state.plc.text); loadPLC(state.plc.text); save(); syncPlcUi();
+  if (editing) $("plcText").value = put(draft);
+  setStatus(`ワークが端に着いてから ${v} 秒後に「到着」（DI1）を出します`, "ok");
+});
 $("plcApply").addEventListener("click", () => {
   const errs = loadPLC($("plcText").value);
   if (errs.length) { setStatus(`PLC ${errs[0].line}行目: ${errs[0].msg}`, "err"); $("plcMsg").textContent = `エラー ${errs.length}件`; return; }
