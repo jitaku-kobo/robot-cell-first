@@ -485,8 +485,8 @@
         <div class="row"><label><input type="checkbox" id="plcRun"> PLC 運転</label><span id="plcMsg" class="small" style="margin-left:auto"></span></div>
         <textarea id="plcText" spellcheck="false" style="width:100%;height:210px;resize:vertical"></textarea>
         <div class="row"><button id="plcApply" class="grow">反映</button><button id="plcReset">初期ロジックに戻す</button></div>
-        <div class="io-h">内部リレー M</div>
-        <div class="io" id="ioM"></div>
+        <div id="boxM"><div class="io-h">内部リレー M（PLC の中だけで使うメモ）</div>
+        <div class="io" id="ioM"></div></div>
         <div class="small">書き方: <b>出力 = 条件式 [DELAY 秒 | OFFDELAY 秒]</b><br>
           出力: DI[n]（ロボットへ）, M[n]（内部リレー）, CONV[1]〜CONV[3]（コンベア）<br>
           センサー: SEN[1] 入口端, SEN[2] 入口投入口, SEN[5] 入口端が赤, SEN[3]/SEN[4] 出口2の載せ位置/先端, SEN[6]/SEN[7] 出口3の載せ位置/先端<br>
@@ -684,9 +684,6 @@ const DEFAULT_PLC = [
   "CONV[1] = DO[1] AND NOT SEN[1] AND NOT DO[3]",
   "!ワーク到着: 端のセンサーが 0.5 秒続けて ON なら DI[1] を ON",
   "DI[1] = SEN[1] DELAY 0.5",
-  "!--- 完了ランプ ---",
-  "!完了パルス DO[2] で M[1] を自己保持。DI[8] でリセット",
-  "M[1] = (DO[2] OR M[1]) AND NOT DI[8]",
 ].join("\n");
 const PLC_OUTFEED = [
   "!--- 出口コンベア ---",
@@ -711,7 +708,7 @@ function defaultState() {
   UF[1] = [650, -400, 700, 0, 0, 0];
   UT[1] = HAND_TOOL.slice();
   return { programs: samplePrograms(), current: "SAMPLE", regs: { R: {}, PR: {} }, frames: { UF, UT }, active: { uf: 0, ut: 1 }, timeout: 10,
-    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 11 };
+    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 12 };
 }
 function normPos(pos) {
   const out = {};
@@ -751,6 +748,10 @@ function normalizeState(s) {
     if (P && strip(P.lines) === strip(sp.lines)) P.lines = sp.lines;
     s.plc.text = s.plc.text.replace(/^CONV\[1\] = DO\[1\] AND NOT SEN\[1\]\s*$/m, "CONV[1] = DO[1] AND NOT SEN[1] AND NOT DO[3]");
     s.samplesV = 11;
+  }
+  if (s.samplesV < 12) { // 使っていない完了ランプ M[1] を初期ルールから外す（書き換えてあればそのまま）
+    s.plc.text = s.plc.text.replace("!--- 完了ランプ ---\n!完了パルス DO[2] で M[1] を自己保持。DI[8] でリセット\nM[1] = (DO[2] OR M[1]) AND NOT DI[8]\n", "");
+    s.samplesV = 12;
   }
   if (!s.programs[s.current]) s.current = Object.keys(s.programs)[0];
   return s;
@@ -1889,7 +1890,7 @@ const SIGS = [
   { k: "RO", n: 1, by: "r", name: "ハンド閉", to: "ロボット→ハンド", desc: "ハンドを閉じてワークをつかむ出力" },
   { k: "DI", n: 2, by: "p", name: "載せてよい（青）", to: "PLC→ロボット", desc: "青の出口コンベアの載せ位置が空いている、の合図" },
   { k: "DI", n: 4, by: "p", name: "載せてよい（赤）", to: "PLC→ロボット", desc: "赤の出口コンベアの載せ位置が空いている、の合図" },
-  { k: "DO", n: 2, by: "r", name: "1個完了", to: "ロボット→PLC", desc: "1 個置き終わるたびに短く ON にする信号（SAMPLE プログラムで使う）" },
+  { k: "DO", n: 2, by: "r", name: "1個完了", to: "ロボット→PLC", desc: "1 個置き終わるたびに短く ON にする合図（SAMPLE プログラムが出す。コンベアの動きには使っていない）" },
 ];
 const SIG_SEC = 20, SIG_H = 18;
 let sigT = 0, sigHold = false, sigSel = 3, sigHoldT = 0;
@@ -1915,9 +1916,9 @@ function sigInfo(extra = "") {
 }
 function refreshSigNames() {
   SIGS.forEach((g, i) => (sigEls[i].querySelector(".nm").textContent = sigName(g)));
-  const nm = { DI: { 1: "ワーク到着", 2: "載せてよい(青)", 3: "赤ワーク", 4: "載せてよい(赤)", 8: "完了ランプ消灯" }, DO: { 1: "運転指令", 2: "1個完了", 3: "取り出し中" } };
+  const nm = { DI: { 1: "ワーク到着", 2: "載せてよい(青)", 3: "赤ワーク", 4: "載せてよい(赤)" }, DO: { 1: "運転指令", 2: "1個完了", 3: "取り出し中" } };
   for (const k of ["DI", "DO"]) for (const [n] of IO_DEF[k]) {
-    const ok = nm[k][n] && (k === "DO" || (n === 8 ? sameRule("M", 1) && !ruleOf(state.plc.text, "DI", 8) : sameRule("DI", n)));
+    const ok = nm[k][n] && (k === "DO" || sameRule("DI", n));
     ioEls[k + n].querySelector(".nm").textContent = `${k}${n}${ok ? " " + nm[k][n] : ""}`;
   }
   sigInfo();
@@ -1989,6 +1990,7 @@ function syncPlcUi() {
   $("convRed").value = state.conv.redPct;
   $("convManual").disabled = state.plc.run;
   $("plcMsg").textContent = state.plc.run ? `${plcRules.length} ルールで運転中` : "停止中";
+  $("boxM").style.display = /\bM\[/.test(state.plc.text.replace(/^\s*!.*$/gm, "")) ? "" : "none";   // M を使うルールがあるときだけ
   refreshSigNames();
 }
 $("plcApply").addEventListener("click", () => {
