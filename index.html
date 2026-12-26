@@ -22,7 +22,9 @@
   #monitor { position: absolute; right: 12px; bottom: 12px; width: 270px; padding: 10px 12px; border-radius: 8px;
              background: rgba(20,24,30,.86); color: var(--text); font-size: 12px; line-height: 1.55; }
   #monitor h3 { margin: 0 0 6px; font-size: 13px; color: var(--accent); display: flex; align-items: center; }
-  #monitor h3 button { margin-left: auto; padding: 2px 8px; font-size: 11px; }
+  #monitor h3 .bt { margin-left: auto; display: flex; gap: 6px; }
+  #monitor h3 button { padding: 2px 8px; font-size: 11px; }
+  #monitor.fold { width: auto; padding: 7px 10px; } #monitor.fold h3 { margin: 0; gap: 10px; }
   #monitor .kv { display: flex; } #monitor .kv span:first-child { color: var(--muted); width: 92px; flex: none; }
   #monitor .mono { font-family: Consolas, monospace; }
   #monitor .bar { display: flex; height: 10px; border-radius: 4px; overflow: hidden; background: #333; margin: 6px 0 4px; }
@@ -2051,6 +2053,7 @@ function monTick(dt) {
 }
 const MON_COLORS = ["#f2c200", "#ff9f43", "#7fc8ff", "#c38bff", "#ff5d5d", "#9aa4b1", "#e6e6e6"];
 let monT = 1;
+const monFolded = () => state.monFold ?? window.innerWidth <= 1150;   // 狭い画面では最初は閉じておく
 function renderMon(dt) {
   const el = $("monitor");
   if (!$("monChk").checked) { el.style.display = "none"; return; }
@@ -2066,8 +2069,11 @@ function renderMon(dt) {
   const col = (name) => (name === "動作中" ? "#3ccf7a" : MON_COLORS[ci++ % MON_COLORS.length]);
   const rows = cats.map(([name, sec]) => ({ name, pct: (100 * sec) / total, c: col(name) }));
   const kv = (k, v) => `<div class="kv"><span>${k}</span><span class="mono">${v}</span></div>`;
+  const fold = monFolded();
+  el.classList.toggle("fold", fold);
+  if (fold) { el.innerHTML = `<h3>稼働モニター <span class="small">${n} 個</span><span class="bt"><button data-mon="fold">開く</button></span></h3>`; return; }
   el.innerHTML =
-    `<h3>稼働モニター ${exec.running ? "" : '<span class="small" style="margin-left:6px">停止中</span>'}<button id="monReset">リセット</button></h3>` +
+    `<h3>稼働モニター ${exec.running ? "" : '<span class="small" style="margin-left:6px">停止中</span>'}<span class="bt"><button data-mon="reset">リセット</button><button data-mon="fold">閉じる</button></span></h3>` +
     kv("運転時間", `${mm}:${String(ss).padStart(2, "0")}`) +
     kv("処理数", `${n} 個（青 ${mon.blue} / 赤 ${mon.red}）`) +
     kv("処理能力", `${thr.toFixed(1)} 個/分`) +
@@ -2081,7 +2087,12 @@ function renderMon(dt) {
     (rows.length ? rows.map((r) => `<div class="cat"><i style="background:${r.c}"></i>${escapeHtml(r.name)}<b>${r.pct.toFixed(0)}%</b></div>`).join("")
       : `<div class="small">▶実行すると集計します</div>`);
 }
-$("monitor").addEventListener("click", (e) => { if (e.target.id === "monReset") { resetMon(); monT = 1; } });
+// 中身を 1 秒に 4 回書き換えるので、押した瞬間に受け付ける（離すまで待つと取りこぼす）
+$("monitor").addEventListener("pointerdown", (e) => {
+  const k = e.target.dataset.mon; if (!k) return;
+  if (k === "reset") resetMon(); else { state.monFold = !monFolded(); save(); }
+  monT = 1;
+});
 
 // =============================================================
 //  セル・ファイル タブ
