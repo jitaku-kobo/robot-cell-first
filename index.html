@@ -1,0 +1,2117 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ロボットシミュレータ（初代）｜自宅工房</title>
+<meta name="description" content="ブラウザで動く 6 軸ロボットのシミュレータ（初代）。教示・プログラム・コンベアとの連動を試せます。パソコン向け。">
+<style>
+  :root {
+    --bg: #e3e8ed; --panel: #1f2329; --panel2: #2a2f37; --line: #3a414c;
+    --text: #e8ecf1; --muted: #9aa4b1; --accent: #f2c200; --ok: #3ccf7a; --warn: #ff9f43; --err: #ff5d5d;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Yu Gothic UI", "Meiryo", system-ui, sans-serif; background: var(--bg); }
+  #app { display: flex; height: 100vh; }
+  #view { position: relative; flex: 1; min-width: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+  #status { position: absolute; left: 12px; bottom: 12px; padding: 8px 12px; border-radius: 6px;
+            background: rgba(20,24,30,.85); color: var(--text); font-size: 14px; max-width: calc(100% - 320px); } /* 右下の稼働モニターと重ならない幅 */
+  #status.warn { color: var(--warn); } #status.err { color: var(--err); } #status.ok { color: var(--ok); }
+  #hint { position: absolute; left: 12px; top: 10px; font-size: 12px; color: #4b5560; }
+  #monitor { position: absolute; right: 12px; bottom: 12px; width: 270px; padding: 10px 12px; border-radius: 8px;
+             background: rgba(20,24,30,.86); color: var(--text); font-size: 12px; line-height: 1.55; }
+  #monitor h3 { margin: 0 0 6px; font-size: 13px; color: var(--accent); display: flex; align-items: center; }
+  #monitor h3 button { margin-left: auto; padding: 2px 8px; font-size: 11px; }
+  #monitor .kv { display: flex; } #monitor .kv span:first-child { color: var(--muted); width: 92px; flex: none; }
+  #monitor .mono { font-family: Consolas, monospace; }
+  #monitor .bar { display: flex; height: 10px; border-radius: 4px; overflow: hidden; background: #333; margin: 6px 0 4px; }
+  #monitor .cat { display: flex; align-items: center; gap: 6px; }
+  #monitor .cat i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+  #monitor .cat b { margin-left: auto; font-family: Consolas, monospace; font-weight: normal; }
+  #monitor .sep { border-top: 1px solid #3a414c; margin: 6px 0; }
+  aside { background: var(--panel); color: var(--text); overflow-y: auto; overflow-x: hidden; padding: 10px 12px 20px; font-size: 13px; }
+  #panel { width: 360px; }
+  #tp { width: 400px; border-right: 1px solid #000; }
+  h1 { font-size: 16px; margin: 4px 0 10px; color: var(--accent); }
+  section { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+  h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; letter-spacing: .05em; }
+  button, select { font: inherit; color: var(--text); background: #3a414c; border: 1px solid #4a5260; border-radius: 6px;
+           padding: 6px 10px; cursor: pointer; user-select: none; }
+  button { touch-action: none; }
+  button:hover { background: #465060; }
+  button:active, button.held { background: var(--accent); color: #111; }
+  button:disabled, select:disabled { opacity: .4; cursor: default; }
+  .seg { display: flex; gap: 4px; margin-bottom: 8px; }
+  .seg button { flex: 1; padding: 6px 4px; }
+  .seg button.on, .tabs button.on { background: var(--accent); color: #111; border-color: var(--accent); }
+  .tabs { display: flex; gap: 4px; margin-bottom: 10px; }
+  .tabs { flex-wrap: wrap; }
+  .tabs button { flex: 1 1 30%; padding: 7px 2px; font-size: 12px; }
+  .model { border: 1px solid var(--line); border-radius: 6px; padding: 6px; margin: 6px 0; }
+  .model .xyz { grid-template-columns: repeat(4, 1fr); }
+  .tab { display: none; } .tab.show { display: block; }
+  .row { display: flex; align-items: center; gap: 6px; margin: 5px 0; flex-wrap: wrap; }
+  .row > .grow { flex: 1; min-width: 0; }
+  .jog { display: grid; grid-template-columns: 34px 56px 1fr 56px; gap: 6px; align-items: center; margin: 5px 0; }
+  .jog .lbl { font-weight: 700; color: var(--accent); }
+  .jog .val { text-align: center; font-family: Consolas, monospace; font-size: 14px; }
+  .jog button { padding: 9px 0; font-size: 15px; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-family: Consolas, monospace; font-size: 13px; }
+  td { padding: 2px 4px; } td.k { color: var(--accent); width: 28px; } td.v { text-align: right; }
+  .mono { font-family: Consolas, monospace; }
+  #cfg { margin-top: 6px; font-family: Consolas, monospace; color: var(--muted); }
+  .inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0; }
+  .inputs label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); }
+  input[type=number], input[type=text], textarea { background: #15181d; color: var(--text); border: 1px solid var(--line); border-radius: 4px;
+                  padding: 4px; font-family: Consolas, monospace; font-size: 13px; min-width: 0; }
+  .inputs input { width: 100%; }
+  input[type=range] { flex: 1; }
+  .small { font-size: 11px; color: var(--muted); line-height: 1.6; }
+  .io { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin: 3px 0 6px; }
+  .io .lb { font-family: Consolas, monospace; font-size: 12px; padding: 5px 2px; border-radius: 5px; background: #15181d;
+            border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 4px; color: var(--text); }
+  .io button.lb:hover { background: #20252c; }
+  .io .lb i { width: 10px; height: 10px; border-radius: 50%; background: #444; border: 1px solid #222; flex: none; }
+  .io .lb.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .io .lb.plc { border-color: var(--accent); }
+  .io.sm .lb { font-size: 11px; gap: 3px; white-space: nowrap; }
+  #plcText { background: #15181d; color: var(--text); }
+  .io-h { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  /* レジスタ・座標系の表 */
+  .rgrid { display: grid; grid-template-columns: 48px 1fr 48px 1fr; gap: 4px 6px; align-items: center; font-family: Consolas, monospace; }
+  .rgrid input { width: 100%; }
+  .xyz { display: grid; grid-template-columns: 52px repeat(6, 1fr); gap: 3px; align-items: center; font-family: Consolas, monospace; font-size: 12px; margin: 3px 0; }
+  .xyz input { width: 100%; font-size: 12px; padding: 3px 2px; }
+  .xyz .hd { color: var(--muted); text-align: center; }
+  .k2 { color: var(--accent); }
+
+  /* TP プログラム表示 */
+  #progList { background: #101317; border: 1px solid var(--line); border-radius: 6px; height: 320px; overflow-y: auto;
+              font-family: Consolas, "MS Gothic", monospace; font-size: 13px; padding: 4px 0; }
+  .ln { display: flex; padding: 3px 8px; cursor: pointer; white-space: pre; }
+  .ln:hover { background: #1c2229; }
+  .ln .no { width: 34px; color: var(--muted); text-align: right; margin-right: 10px; flex: none; }
+  .ln.cur { background: #2b4a73; }
+  .ln.exec { background: #6b5a00; }
+  .ln.comment .tx { color: #7fc8ff; }
+  .ln.flow .tx { color: #ffd479; }
+  .ln.bad .tx { color: var(--err); }
+  .ln.end .tx { color: var(--muted); }
+  #progText { width: 100%; height: 320px; resize: vertical; }
+  #runState { font-family: Consolas, monospace; }
+  .runbar button { flex: 1; font-weight: 700; }
+  #runBtn { background: #2f6b3f; border-color: #3d8a52; }
+  #stopBtn { background: #7a2f2f; border-color: #9a3d3d; }
+  #posInfo { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); white-space: pre; line-height: 1.5; margin-top: 6px; }
+
+  @media (max-width: 1150px) {
+    #app { flex-direction: column; height: auto; }
+    #view { height: 60vh; flex: none; }
+    #panel, #tp { width: 100%; }
+    #tp { order: 3; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script src="kinematics.js"></script>
+<script src="program.js"></script>
+<script src="lsfile.js"></script>
+<script src="plc.js"></script>
+</head>
+<body>
+<div id="app">
+  <!-- ========== 左: TP（プログラム）========== -->
+  <aside id="tp">
+    <h1>TP プログラム</h1>
+    <div class="row">
+      <select id="progSel" class="grow"></select>
+      <button id="newProgBtn">新規</button>
+      <button id="renProgBtn">名前変更</button>
+      <button id="delProgBtn">削除</button>
+    </div>
+
+    <section>
+      <div id="progList"></div>
+      <div id="textEdit" style="display:none">
+        <textarea id="progText" spellcheck="false"></textarea>
+        <div class="row">
+          <button id="textApply" class="grow">反映</button>
+          <button id="textCancel" class="grow">キャンセル</button>
+        </div>
+      </div>
+      <div class="small">行をダブルクリックすると、その行を書き換えられます。</div>
+      <div id="posInfo"></div>
+    </section>
+
+    <section>
+      <h2>実行</h2>
+      <div class="row runbar">
+        <button id="runBtn">▶ 実行</button>
+        <button id="stepBtn">ステップ</button>
+        <button id="stopBtn">■ 停止</button>
+        <button id="topBtn">先頭へ</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="loopChk"> 繰り返し</label>
+        <span class="small">WAIT タイムアウト</span><input type="number" id="toIn" value="10" min="0.1" step="0.5" style="width:56px"><span class="small">秒</span>
+      </div>
+      <div class="row"><span id="runState">停止中</span></div>
+      <div class="small">表示中のプログラムを、カーソル行から実行します。右の「速度」がオーバーライドとして掛かります。</div>
+    </section>
+
+    <section id="editSec">
+      <h2>教示（今のロボット位置を記録）</h2>
+      <div class="seg" id="mtypeSel">
+        <button data-m="J" class="on">J 各軸</button>
+        <button data-m="L">L 直線</button>
+      </div>
+      <div class="row">
+        速度 <input type="number" id="spdIn" value="100" min="1" style="width:70px"> <span id="spdUnit">%</span>
+        <select id="termSel" style="margin-left:auto">
+          <option value="FINE">FINE</option>
+          <option value="0">CNT0</option><option value="25">CNT25</option><option value="50" selected>CNT50</option>
+          <option value="75">CNT75</option><option value="100">CNT100</option>
+        </select>
+      </div>
+      <div class="row">
+        補正 <select id="offSel"><option value="">なし</option><option value="Offset">Offset</option><option value="Tool_Offset">Tool_Offset</option></select>
+        PR[<input type="number" id="offPR" value="1" min="1" max="10" style="width:46px">]
+      </div>
+      <div class="row">
+        <button id="pointBtn" class="grow">＋ 点教示</button>
+        <button id="touchBtn" class="grow">位置修正</button>
+      </div>
+      <div class="row">
+        <button id="gotoBtn" class="grow">この点へ移動</button>
+        <button id="applyBtn" class="grow">設定を選択行へ</button>
+      </div>
+      <h2 style="margin-top:12px">命令の追加・編集</h2>
+      <div class="row">
+        <select id="insSel" class="grow">
+          <optgroup label="ハンド・入出力">
+            <option value="close">ハンド閉＋閉端確認（3行）</option>
+            <option value="open">ハンド開＋開端確認（3行）</option>
+            <option>DO[1]=ON</option>
+            <option>DO[1]=PULSE,0.5sec</option>
+          </optgroup>
+          <optgroup label="待ち">
+            <option>WAIT DI[1]=ON</option>
+            <option>WAIT DI[1]=ON TIMEOUT,LBL[99]</option>
+            <option>WAIT 0.50(sec)</option>
+          </optgroup>
+          <optgroup label="レジスタ・分岐">
+            <option>R[1]=0</option>
+            <option>R[1]=R[1]+1</option>
+            <option>PR[1,1]=R[1]*100</option>
+            <option>LBL[1]</option>
+            <option>JMP LBL[1]</option>
+            <option>IF R[1]&lt;3,JMP LBL[1]</option>
+            <option>IF DI[1]=ON,CALL PICK</option>
+            <option value="call">CALL（プログラム呼び出し）</option>
+            <option>END</option>
+          </optgroup>
+          <optgroup label="座標系・その他">
+            <option>UFRAME_NUM=0</option>
+            <option>UTOOL_NUM=1</option>
+            <option value="comment">コメント !</option>
+          </optgroup>
+        </select>
+        <button id="insBtn">追加</button>
+      </div>
+      <div class="row">
+        <button id="delBtn" class="grow">行削除</button>
+        <button id="upBtn">↑</button>
+        <button id="downBtn">↓</button>
+        <button id="textBtn" class="grow">テキスト編集</button>
+      </div>
+      <div class="row">
+        <button id="sampleBtn" class="grow">サンプルを再作成</button>
+        <button id="clearBtn" class="grow">このプログラムを全消去</button>
+      </div>
+      <div class="small">プログラム・レジスタ・座標系はブラウザに自動保存されます。</div>
+    </section>
+  </aside>
+
+  <!-- ========== 中央: 3D ========== -->
+  <div id="view">
+    <div id="hint">左ドラッグ: 回転 / 右ドラッグ: 平行移動 / ホイール: ズーム</div>
+    <div id="status">準備中…</div>
+    <div id="monitor"></div>
+  </div>
+
+  <!-- ========== 右: 操作パネル ========== -->
+  <aside id="panel">
+    <h1>ロボットシミュレータ <span class="small">初代・パソコン向け</span></h1>
+    <div class="tabs" id="tabs">
+      <button data-t="op" class="on">操作</button>
+      <button data-t="io">I/O・ワーク</button>
+      <button data-t="reg">レジスタ</button>
+      <button data-t="frm">座標系</button>
+      <button data-t="cell">セル・ファイル</button>
+      <button data-t="plc">PLC・コンベア</button>
+    </div>
+
+    <!-- ===== 操作 ===== -->
+    <div class="tab show" id="tab-op">
+      <section>
+        <h2>ジョグ（ボタンを押している間だけ動きます）</h2>
+        <div class="seg" id="frameSel">
+          <button data-f="joint" class="on">関節</button>
+          <button data-f="world">ワールド</button>
+          <button data-f="user">ユーザー</button>
+          <button data-f="tool">ツール</button>
+        </div>
+        <div class="row" style="flex-wrap:nowrap">速度 <input type="range" id="ovr" min="1" max="100" value="30"><span id="ovrVal" style="width:40px;text-align:right">30%</span></div>
+        <div id="jogRows"></div>
+      </section>
+
+      <section>
+        <h2>現在位置</h2>
+        <div class="row">
+          ユーザー座標 <select id="ufSel"></select>
+          ツール座標 <select id="utSel"></select>
+        </div>
+        <table id="posTbl"></table>
+        <div id="cfg"></div>
+      </section>
+
+      <section>
+        <h2>リセット</h2>
+        <div class="row">
+          <button id="oriResetBtn" class="grow">姿勢リセット（ハンド真下向き）</button>
+        </div>
+        <div class="row">
+          <button id="homeBtn2" class="grow">ホームへ移動</button>
+          <button id="initBtn" class="grow">すべて初期状態</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>直接入力で移動（各軸補間）</h2>
+        <div class="seg" id="tgtSel">
+          <button data-t="joint" class="on">関節角</button>
+          <button data-t="cart">XYZWPR（選択中の UF/UT）</button>
+        </div>
+        <div class="inputs" id="tgtInputs"></div>
+        <div class="row">
+          <button id="fillBtn">現在値を入れる</button>
+          <button id="moveBtn" class="grow">移動</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>表示</h2>
+        <div class="row">
+          <label><input type="checkbox" id="monChk" checked> 稼働モニター</label>
+          <label><input type="checkbox" id="trailChk" checked> TCP の軌跡</label>
+          <button id="clearTrail" style="margin-left:auto">軌跡を消す</button>
+        </div>
+        <div class="row">
+          <button data-view="iso">斜め</button><button data-view="front">正面</button>
+          <button data-view="side">側面</button><button data-view="top">上</button>
+        </div>
+      </section>
+      <div class="small">
+        ロボット: 汎用6軸（可搬10kgクラス相当）<br>
+        <span id="selftest"></span>
+      </div>
+    </div>
+
+    <!-- ===== I/O・ワーク ===== -->
+    <div class="tab" id="tab-io">
+      <section>
+        <h2>ハンド / 入出力（I/O）</h2>
+        <div class="row"><button id="handBtn" class="grow">ハンド 閉</button></div>
+        <div class="io-h">RI ハンドセンサー（自動で ON/OFF）</div>
+        <div class="io" id="ioRI" style="grid-template-columns: repeat(3, 1fr)"></div>
+        <div class="io-h">RO ロボット出力（クリックで強制出力）</div>
+        <div class="io" id="ioRO"></div>
+        <div class="io-h">DI 外部入力（クリックで ON/OFF ＝ PLC やスイッチの代わり）</div>
+        <div class="io" id="ioDI"></div>
+        <div class="io-h">DO 外部出力（クリックで強制出力）</div>
+        <div class="io" id="ioDO"></div>
+      </section>
+      <section>
+        <h2>ワーク</h2>
+        <div class="row"><button id="workResetBtn" class="grow">ワークを片付ける（コンベア端に1個置く）</button></div>
+        <div class="row">置いた数 <b id="doneCount" class="mono">0</b> 個 <span id="workState" class="small" style="margin-left:auto"></span></div>
+        <div class="small">ワークは60mm角。供給はコンベアから（取り出し位置 X900 Y-470）。置き場（緑）は X800〜1000 Y180。投入の設定は「PLC・コンベア」タブ。</div>
+      </section>
+    </div>
+
+    <!-- ===== レジスタ ===== -->
+    <div class="tab" id="tab-reg">
+      <section>
+        <h2>数値レジスタ R[ ]</h2>
+        <div class="rgrid" id="rGrid"></div>
+        <div class="row"><button id="rClear" class="grow">R をすべて 0 にする</button></div>
+      </section>
+      <section>
+        <h2>位置レジスタ PR[ ]（直交 XYZWPR）</h2>
+        <div class="xyz"><span></span><span class="hd">X</span><span class="hd">Y</span><span class="hd">Z</span><span class="hd">W</span><span class="hd">P</span><span class="hd">R</span></div>
+        <div id="prGrid"></div>
+        <div class="row"><button id="prClear" class="grow">PR をすべて 0 にする</button></div>
+        <div class="small">Offset,PR[n] は選択中のユーザー座標で足し算、Tool_Offset,PR[n] はツール座標で足し算します。<br>J PR[n] … のように PR へ直接移動もできます（ユーザー座標で解釈）。</div>
+      </section>
+    </div>
+
+    <!-- ===== 座標系 ===== -->
+    <div class="tab" id="tab-frm">
+      <section>
+        <h2>ユーザー座標 UF（ワールドから見た原点と向き）</h2>
+        <div class="xyz"><span></span><span class="hd">X</span><span class="hd">Y</span><span class="hd">Z</span><span class="hd">W</span><span class="hd">P</span><span class="hd">R</span></div>
+        <div id="ufGrid"></div>
+        <div class="row"><button id="ufFromTcp" class="grow">今の TCP 位置を 選択中の UF の原点にする</button></div>
+        <div class="small">UF0 はワールド座標（変更不可）。初期設定の UF1 はテーブル角（X650 Y-400 Z700）。</div>
+      </section>
+      <section>
+        <h2>ツール座標 UT（フランジから見た TCP）</h2>
+        <div class="xyz"><span></span><span class="hd">X</span><span class="hd">Y</span><span class="hd">Z</span><span class="hd">W</span><span class="hd">P</span><span class="hd">R</span></div>
+        <div id="utGrid"></div>
+        <div class="small">UT1 はハンド指先（Z=150）。UT を変えると TCP の表示と直線動作の基準点が変わります。</div>
+      </section>
+    </div>
+
+    <!-- ===== セル・ファイル ===== -->
+    <div class="tab" id="tab-cell">
+      <section>
+        <h2>干渉チェック・動作範囲</h2>
+        <div class="row"><label><input type="checkbox" id="colChk" checked> 干渉チェック（ぶつかる手前で停止）</label></div>
+        <div class="row"><label><input type="checkbox" id="colShow"> 判定用の形状を表示</label></div>
+        <div class="row"><label><input type="checkbox" id="reachChk"> 手首中心の動作範囲を表示</label></div>
+        <div class="small">ロボットの腕・ハンド・指・把持中のワークと、テーブル・床・ワーク・読み込んだモデルの干渉を調べます（腕どうしの自己干渉は対象外）。モデルは外形の箱で判定します。</div>
+      </section>
+      <section>
+        <h2>モデル読み込み（STL）</h2>
+        <div class="row">
+          単位 <select id="stlUnit"><option value="1">mm</option><option value="10">cm</option><option value="1000">m</option><option value="25.4">inch</option></select>
+          <button id="stlBtn" class="grow">STL ファイルを選ぶ</button>
+          <input type="file" id="stlFile" accept=".stl" style="display:none">
+        </div>
+        <div id="modelList"></div>
+        <div class="small">読み込むとテーブル中央に置かれます。X・Y・Z（底面の中心）と Rz（回転）で位置を調整します。STEP は Fusion などで STL に書き出してから読み込んでください。</div>
+      </section>
+      <section>
+        <h2>ファイル</h2>
+        <div class="row"><button id="projSave" class="grow">プロジェクトを保存（.json）</button></div>
+        <div class="row"><button id="projLoad" class="grow">プロジェクトを開く</button><input type="file" id="projFile" accept=".json" style="display:none"></div>
+        <div class="small">プロジェクト ＝ 全プログラム・教示位置・レジスタ・座標系・読み込んだモデル。</div>
+        <div class="row" style="margin-top:10px"><button id="lsSave" class="grow">表示中のプログラムを LS 形式で書き出し</button></div>
+        <div class="row"><button id="lsLoad" class="grow">LS ファイルを読み込む（プログラム追加）</button><input type="file" id="lsFile" accept=".ls,.LS,.txt" style="display:none"></div>
+        <div class="small">LS は産業用ロボットのテキスト形式プログラム。未対応の命令はコメント（!??）として取り込みます。実機の位置は、このロボットで届かない場合は未教示になります。</div>
+        <pre id="lsNotes" class="small" style="white-space:pre-wrap;max-height:160px;overflow:auto;margin:6px 0 0"></pre>
+      </section>
+    </div>
+
+    <!-- ===== PLC・コンベア ===== -->
+    <div class="tab" id="tab-plc">
+      <section>
+        <h2>コンベア（すべて +Y 方向へ流れる）</h2>
+        <div class="io-h">入口コンベア 1（X900、Y-1400 → -440、端で停止）</div>
+        <div class="io sm">
+          <span class="lb" id="lampCONV1"><i></i>CONV1</span>
+          <span class="lb" id="lampSEN1"><i></i>SEN1端</span>
+          <span class="lb" id="lampSEN2"><i></i>SEN2投入</span>
+          <span class="lb" id="lampSEN5"><i></i>SEN5赤</span>
+        </div>
+        <div class="io-h">出口コンベア 2・青 良品（X800、Y+440 → +1400）</div>
+        <div class="io sm">
+          <span class="lb" id="lampCONV2"><i></i>CONV2</span>
+          <span class="lb" id="lampSEN3"><i></i>SEN3載せ</span>
+          <span class="lb" id="lampSEN4"><i></i>SEN4先端</span>
+          <span class="lb">搬出 <b id="shipped2" class="mono">0</b></span>
+        </div>
+        <div class="row"><label><input type="checkbox" data-down="2"> 下流が受け取る（OFF で溜まる）</label></div>
+        <div class="io-h">出口コンベア 3・赤 NG（X1000、Y+440 → +1400）</div>
+        <div class="io sm">
+          <span class="lb" id="lampCONV3"><i></i>CONV3</span>
+          <span class="lb" id="lampSEN6"><i></i>SEN6載せ</span>
+          <span class="lb" id="lampSEN7"><i></i>SEN7先端</span>
+          <span class="lb">搬出 <b id="shipped3" class="mono">0</b></span>
+        </div>
+        <div class="row"><label><input type="checkbox" data-down="3"> 下流が受け取る（OFF で溜まる）</label></div>
+        <div class="row">速度 <input type="number" id="convSpd" min="10" max="1000" step="10" style="width:70px"> mm/s
+          <button id="convManual" class="grow">手動運転 OFF</button></div>
+        <div class="row"><label><input type="checkbox" id="convFeed"> 入口が空いたらワークを投入</label>
+          間隔 <input type="number" id="convInt" min="0.5" step="0.5" style="width:56px"> 秒</div>
+        <div class="row">赤（NG）の割合 <input type="number" id="convRed" min="0" max="100" step="5" style="width:60px"> %</div>
+        <div class="row"><button id="convClear" class="grow">コンベア上のワークを片付ける</button></div>
+        <div class="small">入口: ワークは端のストッパー（Y-470 で停止）まで流れ、前のワークに詰まって並びます。端の反対側にある色センサー SEN5 は、端のワークが赤のとき ON。出口: ロボットが Y+470 に載せると先端へ流れ、下流が受け取ると消えて搬出数が増えます。手動運転（全コンベア）は PLC 停止中だけ使えます。</div>
+      </section>
+      <section>
+        <h2>PLC ロジック</h2>
+        <div class="row"><label><input type="checkbox" id="plcRun"> PLC 運転</label><span id="plcMsg" class="small" style="margin-left:auto"></span></div>
+        <textarea id="plcText" spellcheck="false" style="width:100%;height:210px;resize:vertical"></textarea>
+        <div class="row"><button id="plcApply" class="grow">反映</button><button id="plcReset">初期ロジックに戻す</button></div>
+        <div class="io-h">内部リレー M</div>
+        <div class="io" id="ioM"></div>
+        <div class="small">書き方: <b>出力 = 条件式 [DELAY 秒 | OFFDELAY 秒]</b><br>
+          出力: DI[n]（ロボットへ）, M[n]（内部リレー）, CONV[1]〜CONV[3]（コンベア）<br>
+          センサー: SEN[1] 入口端, SEN[2] 入口投入口, SEN[5] 入口端が赤, SEN[3]/SEN[4] 出口2の載せ位置/先端, SEN[6]/SEN[7] 出口3の載せ位置/先端<br>
+          条件: DI DO RI RO M SEN CONV の [n] を AND / OR / NOT / ( ) でつなぐ<br>
+          例: DI[1] = SEN[1] DELAY 0.5 ／ M[1] = (DO[2] OR M[1]) AND NOT DI[8]（自己保持）<br>
+          PLC が書き込む DI は、I/O 画面で手動切り替えできません（枠が黄色）。</div>
+      </section>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { STLLoader } from "three/addons/loaders/STLLoader.js";
+
+const K = window.RobotKin;
+const PG = window.RobotProg;
+const D2R = K.D2R;
+THREE.Object3D.DEFAULT_UP.set(0, 0, 1); // Z 上向き
+
+const HOME = [0, 0, 0, 0, -90, 0];
+const HAND_TOOL = [0, 0, 150, 0, 0, 0];
+const JOG_SPEED = { joint: 40, lin: 250, rot: 30 }; // 100% 時: deg/s, mm/s, deg/s
+let q = HOME.slice();
+
+// =============================================================
+//  保存データ（プログラム・レジスタ・座標系）
+// =============================================================
+const STORE_KEY = "robosim.v2", OLD_KEY = "robosim.program.v1";
+const zeros6 = () => [0, 0, 0, 0, 0, 0];
+function samplePos(x, y, z) { return { q: K.ik(K.poseFromXYZWPR([x, y, z, 180, 0, 0]), HAND_TOOL, HOME).q, uf: 0, ut: 1 }; }
+function samplePrograms() {
+  return {
+    SAMPLE: {
+      lines: [
+        "!サンプル: ワークを3個並べる",
+        "UFRAME_NUM=0",
+        "UTOOL_NUM=1",
+        "PR[1,1]=0",
+        "PR[1,2]=0",
+        "PR[1,3]=0",
+        "R[1]=0",
+        "LBL[1:くり返し]",
+        "CALL PICK",
+        "!置き位置を X方向に 100mm ずつずらす",
+        "PR[1,1]=R[1]*100",
+        "CALL PLACE",
+        "R[1]=R[1]+1",
+        "DO[2]=PULSE,0.5sec",
+        "IF R[1]<3,JMP LBL[1]",
+        "DO[1]=OFF",
+        "J P[1] 100% FINE",
+      ],
+      pos: { 1: { q: HOME.slice(), uf: 0, ut: 1 } },
+    },
+    PICK: {
+      lines: [
+        "!コンベアの端からワークを取る",
+        "!DO[1]=運転指令（PLC がコンベアを動かす）",
+        "DO[1]=ON",
+        "LBL[1:リトライ]",
+        "!DI[1]=ワーク到着（PLC が SEN[1] から作る）",
+        "WAIT DI[1]=ON",
+        "J P[1] 100% CNT50",
+        "L P[2] 300mm/sec FINE",
+        "RO[2]=OFF",
+        "RO[1]=ON",
+        "WAIT RI[1]=ON",
+        "IF RI[3]=ON,JMP LBL[2]",
+        "!つかめなかった: 開いて戻り、やり直す",
+        "RO[1]=OFF",
+        "RO[2]=ON",
+        "WAIT RI[2]=ON",
+        "L P[1] 500mm/sec FINE",
+        "JMP LBL[1]",
+        "LBL[2:把持OK]",
+        "L P[1] 500mm/sec CNT50",
+      ],
+      pos: { 1: samplePos(900, -470, 900), 2: samplePos(900, -470, 730) },
+    },
+    PLACE: {
+      lines: [
+        "!置き場へ置く（PR[1] の分だけずらす）",
+        "J P[1] 100% CNT50 Offset,PR[1]",
+        "L P[2] 300mm/sec FINE Offset,PR[1]",
+        "RO[1]=OFF",
+        "RO[2]=ON",
+        "WAIT RI[2]=ON",
+        "L P[1] 500mm/sec CNT50 Offset,PR[1]",
+      ],
+      pos: { 1: samplePos(800, 180, 900), 2: samplePos(800, 180, 730) },
+    },
+    CONVPICK: {
+      lines: [
+        "!コンベアから取り、置き場に 3個×2段 積む",
+        "UFRAME_NUM=0",
+        "UTOOL_NUM=1",
+        "R[2]=0",
+        "LBL[1:次のワーク]",
+        "CALL PICK",
+        "!置き位置: 列 = R[2] MOD 3, 段 = R[2] DIV 3",
+        "PR[1,1]=(R[2] MOD 3)*100",
+        "PR[1,2]=0",
+        "PR[1,3]=(R[2] DIV 3)*60",
+        "CALL PLACE",
+        "R[2]=R[2]+1",
+        "DO[2]=PULSE,0.5sec",
+        "IF R[2]<6,JMP LBL[1]",
+        "DO[1]=OFF",
+        "J P[1] 100% FINE",
+      ],
+      pos: { 1: { q: HOME.slice(), uf: 0, ut: 1 } },
+    },
+    PUT: {
+      lines: [
+        "!出口コンベア2（青・良品）の手前端に載せる",
+        "!DI[2]=載せ許可（PLC が SEN[3] から作る）",
+        "WAIT DI[2]=ON",
+        "J P[1] 100% CNT50",
+        "L P[2] 300mm/sec FINE",
+        "RO[1]=OFF",
+        "RO[2]=ON",
+        "WAIT RI[2]=ON",
+        "L P[1] 500mm/sec CNT50",
+      ],
+      pos: { 1: samplePos(800, 470, 900), 2: samplePos(800, 470, 730) },
+    },
+    PUT_NG: {
+      lines: [
+        "!出口コンベア3（赤・NG）の手前端に載せる",
+        "!DI[4]=載せ許可（PLC が SEN[6] から作る）",
+        "WAIT DI[4]=ON",
+        "J P[1] 100% CNT50",
+        "L P[2] 300mm/sec FINE",
+        "RO[1]=OFF",
+        "RO[2]=ON",
+        "WAIT RI[2]=ON",
+        "L P[1] 500mm/sec CNT50",
+      ],
+      pos: { 1: samplePos(1000, 470, 900), 2: samplePos(1000, 470, 730) },
+    },
+    SORT: {
+      lines: [
+        "!入口から取り、青は出口2・赤は出口3へ仕分け（■停止まで連続）",
+        "UFRAME_NUM=0",
+        "UTOOL_NUM=1",
+        "DO[1]=ON",
+        "R[3]=0",
+        "R[5]=0",
+        "LBL[1:次のワーク]",
+        "!DI[1]=到着, DI[3]=品種（ON=赤）",
+        "WAIT DI[1]=ON",
+        "!取ると色センサーから外れるので先に覚える",
+        "R[4]=DI[3]",
+        "CALL PICK",
+        "IF R[4]=1,JMP LBL[2]",
+        "CALL PUT",
+        "!R[3]=良品数",
+        "R[3]=R[3]+1",
+        "JMP LBL[1]",
+        "LBL[2:NG]",
+        "CALL PUT_NG",
+        "!R[5]=NG数",
+        "R[5]=R[5]+1",
+        "JMP LBL[1]",
+      ],
+      pos: {},
+    },
+    LINE: {
+      lines: [
+        "!入口コンベアから取り、出口コンベアへ載せる（■停止まで連続）",
+        "UFRAME_NUM=0",
+        "UTOOL_NUM=1",
+        "R[3]=0",
+        "LBL[1:サイクル]",
+        "CALL PICK",
+        "CALL PUT",
+        "!R[3]=処理数",
+        "R[3]=R[3]+1",
+        "JMP LBL[1]",
+      ],
+      pos: {},
+    },
+  };
+}
+const DEFAULT_PLC = [
+  "!--- コンベア ---",
+  "!運転指令 DO[1] が ON で、端にワークが無いとき流す",
+  "CONV[1] = DO[1] AND NOT SEN[1]",
+  "!ワーク到着: 端のセンサーが 0.5 秒続けて ON なら DI[1] を ON",
+  "DI[1] = SEN[1] DELAY 0.5",
+  "!--- 完了ランプ ---",
+  "!完了パルス DO[2] で M[1] を自己保持。DI[8] でリセット",
+  "M[1] = (DO[2] OR M[1]) AND NOT DI[8]",
+].join("\n");
+const PLC_OUTFEED = [
+  "!--- 出口コンベア ---",
+  "!運転指令 DO[1] が ON の間 流す",
+  "CONV[2] = DO[1]",
+  "!載せ許可: 運転指令中で、載せ位置にワークが無い",
+  "DI[2] = DO[1] AND NOT SEN[3]",
+].join("\n");
+const PLC_SORT = [
+  "!--- 仕分け ---",
+  "!品種: 入口の端のワークが赤なら DI[3] を ON",
+  "DI[3] = SEN[5]",
+  "!出口コンベア3（赤・NG）",
+  "CONV[3] = DO[1]",
+  "DI[4] = DO[1] AND NOT SEN[6]",
+].join("\n");
+const DEFAULT_PLC_ALL = DEFAULT_PLC + "\n" + PLC_OUTFEED + "\n" + PLC_SORT;
+function defaultState() {
+  const UF = {}, UT = {};
+  for (let i = 1; i <= PG.N_UF; i++) UF[i] = zeros6();
+  for (let i = 1; i <= PG.N_UT; i++) UT[i] = zeros6();
+  UF[1] = [650, -400, 700, 0, 0, 0];
+  UT[1] = HAND_TOOL.slice();
+  return { programs: samplePrograms(), current: "SAMPLE", regs: { R: {}, PR: {} }, frames: { UF, UT }, active: { uf: 0, ut: 1 }, timeout: 10,
+    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 10 };
+}
+function normPos(pos) {
+  const out = {};
+  for (const [k, v] of Object.entries(pos || {})) out[k] = Array.isArray(v) ? { q: v, uf: 0, ut: 1 } : v;
+  return out;
+}
+function normalizeState(s) {
+  if (!s || !s.programs || !Object.keys(s.programs).length) return null;
+  const d = defaultState();
+  s.frames = s.frames || d.frames; s.regs = s.regs || d.regs; s.active = s.active || d.active;
+  s.regs.R = s.regs.R || {}; s.regs.PR = s.regs.PR || {};
+  for (const k of ["UF", "UT"]) for (const n of Object.keys(d.frames[k])) if (!s.frames[k][n]) s.frames[k][n] = d.frames[k][n];
+  for (const p of Object.values(s.programs)) { p.lines = p.lines || []; p.pos = normPos(p.pos); }
+  s.plc = s.plc || d.plc; s.conv = s.conv || d.conv;
+  if (typeof s.conv.downstream !== "object" || s.conv.downstream === null)
+    s.conv.downstream = { 2: s.conv.downstream !== false, 3: true };
+  if (s.conv.redPct === undefined) s.conv.redPct = 30;
+  if ((s.samplesV || 0) < 8) { // コンベア供給版のサンプルに一度だけ置き換え（他のプログラムはそのまま）
+    Object.assign(s.programs, samplePrograms());
+    s.samplesV = 8;
+  }
+  if (s.samplesV < 9) { // 出口コンベア: サンプル PUT / LINE と PLC ルールを追加（既存の内容は残す）
+    const sp = samplePrograms();
+    for (const n of ["PUT", "LINE"]) if (!s.programs[n]) s.programs[n] = sp[n];
+    if (!/CONV\[\s*2\s*\]/i.test(s.plc.text)) s.plc.text = s.plc.text.replace(/\s*$/, "") + "\n" + PLC_OUTFEED;
+    s.samplesV = 9;
+  }
+  if (s.samplesV < 10) { // 仕分け: 出口コンベア2を X800 へ移動、出口3（X1000）と SORT / PUT_NG を追加
+    const sp = samplePrograms();
+    s.programs.PUT = sp.PUT;                                   // 載せ位置が変わったので置き換え
+    for (const n of ["PUT_NG", "SORT"]) if (!s.programs[n]) s.programs[n] = sp[n];
+    if (!/CONV\[\s*3\s*\]/i.test(s.plc.text)) s.plc.text = s.plc.text.replace(/\s*$/, "") + "\n" + PLC_SORT;
+    s.samplesV = 10;
+  }
+  if (!s.programs[s.current]) s.current = Object.keys(s.programs)[0];
+  return s;
+}
+function loadState() {
+  try {
+    const s = normalizeState(JSON.parse(localStorage.getItem(STORE_KEY)));
+    if (s) return s;
+  } catch (e) { /* 読めなければ初期状態 */ }
+  const st = defaultState();
+  try { // 段階3〜4 で保存したプログラムを MAIN として引き継ぐ
+    const old = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (old && Array.isArray(old.lines)) { st.programs.MAIN = { lines: old.lines, pos: normPos(old.pos) }; st.current = "MAIN"; }
+  } catch (e) { /* なし */ }
+  return st;
+}
+const state = loadState();
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 保存できない環境 */ } }
+save();
+
+// 座標系の取得
+const ufPose = (n) => (n === 0 ? K.POSE_I : state.frames.UF[n] ? K.poseFromXYZWPR(state.frames.UF[n]) : null);
+const utArr = (n) => state.frames.UT[n] || null;
+const curTool = () => utArr(state.active.ut);
+const curUF = () => ufPose(state.active.uf);
+const getR = (n) => +state.regs.R[n] || 0;
+const getPR = (i) => (state.regs.PR[i] || zeros6()).map(Number);
+
+// ---------- 自己テスト ----------
+const st = K.selfTest(2000);
+document.getElementById("selftest").textContent =
+  `運動学セルフテスト: ${st.ok ? "OK" : "NG"}（${st.n}姿勢 / 位置誤差最大 ${st.maxPos.toExponential(1)} mm）`;
+
+// =============================================================
+//  3D シーン
+// =============================================================
+const view = document.getElementById("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+view.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xdfe5ea);
+const camera = new THREE.PerspectiveCamera(40, 1, 10, 50000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+function setView(name) {
+  const t = new THREE.Vector3(600, 0, 600);
+  const P = { iso: [3000, -2600, 2100], front: [4200, 0, 900], side: [600, -4200, 900], top: [601, 0, 5200] }[name];
+  camera.position.set(...P); controls.target.copy(t); controls.update();
+}
+setView("iso");
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(2000, -1500, 4000);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0005;
+Object.assign(sun.shadow.camera, { left: -2500, right: 2500, top: 2500, bottom: -2500, near: 100, far: 9000 });
+scene.add(sun);
+
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(10000, 10000), new THREE.MeshStandardMaterial({ color: 0xc9d0d6, roughness: 0.95 }));
+floor.receiveShadow = true;
+scene.add(floor);
+const grid = new THREE.GridHelper(10000, 100, 0x8f99a3, 0xb3bbc3);
+grid.rotation.x = Math.PI / 2; grid.position.z = 0.5;
+scene.add(grid);
+const worldAxes = new THREE.AxesHelper(400); worldAxes.position.z = 1; scene.add(worldAxes);
+
+const MAT = {
+  yellow: new THREE.MeshStandardMaterial({ color: 0xe85f08, roughness: 0.45, metalness: 0.1 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x3a3d42, roughness: 0.6, metalness: 0.3 }),
+  metal: new THREE.MeshStandardMaterial({ color: 0xb8bec6, roughness: 0.3, metalness: 0.8 }),
+  table: new THREE.MeshStandardMaterial({ color: 0x7d8790, roughness: 0.7, metalness: 0.3 }),
+  work: new THREE.MeshStandardMaterial({ color: 0x2f7fd8, roughness: 0.5 }),
+  mark: new THREE.MeshStandardMaterial({ color: 0x3ccf7a, roughness: 0.8 }),
+};
+const box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+const cylY = (r, h) => new THREE.CylinderGeometry(r, r, h, 36);
+const cylX = (r, h) => cylY(r, h).rotateZ(Math.PI / 2);
+const cylZ = (r, h) => cylY(r, h).rotateX(Math.PI / 2);
+function mk(geo, mat, pos = [0, 0, 0]) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos); m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+function outline(mesh, color = 0x111111) {
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), new THREE.LineBasicMaterial({ color })));
+  return mesh;
+}
+function m3to4(R) {
+  return new THREE.Matrix4().set(R[0][0], R[0][1], R[0][2], 0, R[1][0], R[1][1], R[1][2], 0, R[2][0], R[2][1], R[2][2], 0, 0, 0, 0, 1);
+}
+
+// ---------- ロボット ----------
+const { a1, d1, a2, a3, d4, d6 } = K.DIM;
+const robot = new THREE.Group(); scene.add(robot);
+robot.add(mk(cylZ(220, 30), MAT.dark, [0, 0, 15]));
+robot.add(mk(cylZ(170, 210), MAT.yellow, [0, 0, 135]));
+const g1 = new THREE.Group(); robot.add(g1);
+g1.add(mk(cylZ(160, 120), MAT.yellow, [0, 0, 300]));
+g1.add(mk(box(300, 240, 160), MAT.yellow, [90, 0, 420]));
+g1.add(mk(cylY(120, 300), MAT.yellow, [a1, 0, d1]));
+g1.add(mk(cylY(62, 130), MAT.dark, [a1, -215, d1]));
+g1.add(mk(cylZ(60, 120), MAT.dark, [-110, 0, 330]));
+const g2 = new THREE.Group(); g2.position.set(a1, 0, d1); g1.add(g2);
+g2.add(mk(box(150, 170, a2), MAT.yellow, [0, 0, a2 / 2]));
+g2.add(mk(cylY(105, 240), MAT.yellow, [0, 0, a2]));
+const g3 = new THREE.Group(); g3.position.set(0, 0, a2); g2.add(g3);
+g3.add(mk(box(220, 200, 260), MAT.yellow, [0, 0, 110]));
+g3.add(mk(cylX(85, 260), MAT.yellow, [40, 0, a3]));
+g3.add(mk(cylX(60, 140), MAT.dark, [-160, 0, a3]));
+g3.add(mk(cylY(55, 110), MAT.dark, [0, 150, 0]));
+const g4 = new THREE.Group(); g4.position.set(0, 0, a3); g3.add(g4);
+g4.add(mk(cylX(70, 360), MAT.yellow, [350, 0, 0]));
+g4.add(mk(box(150, 22, 130), MAT.yellow, [d4 - 35, 65, 0]));
+g4.add(mk(box(150, 22, 130), MAT.yellow, [d4 - 35, -65, 0]));
+const g5 = new THREE.Group(); g5.position.set(d4, 0, 0); g4.add(g5);
+g5.add(mk(cylY(55, 108), MAT.yellow));
+g5.add(mk(cylX(45, 70), MAT.yellow, [45, 0, 0]));
+const g6 = new THREE.Group(); g6.position.set(d6, 0, 0); g5.add(g6);
+g6.add(mk(cylX(40, 20), MAT.metal, [-10, 0, 0]));
+g6.add(mk(box(8, 8, 14), MAT.dark, [-10, 0, 36]));
+const toolMount = new THREE.Group();
+toolMount.quaternion.setFromRotationMatrix(new THREE.Matrix4().set(0, 0, 1, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1));
+g6.add(toolMount);
+toolMount.add(mk(cylZ(42, 12), MAT.metal, [0, 0, 6]));
+toolMount.add(mk(box(140, 70, 70), MAT.dark, [0, 0, 47]));
+const fingers = [mk(box(15, 40, 80), MAT.metal), mk(box(15, 40, 80), MAT.metal)];
+fingers.forEach((f) => toolMount.add(f));
+// 把持判定用（ハンドの指先中心。表示中の UT とは無関係）
+const gripObj = new THREE.Group(); gripObj.position.set(0, 0, 150); toolMount.add(gripObj);
+// 選択中のツール座標（TCP）の表示
+const tcpObj = new THREE.Group(); toolMount.add(tcpObj);
+tcpObj.add(new THREE.AxesHelper(90));
+// 選択中のユーザー座標の表示
+const ufAxes = new THREE.AxesHelper(250); scene.add(ufAxes);
+function refreshFrameVisuals() {
+  const t = curTool() || HAND_TOOL;
+  tcpObj.position.set(t[0], t[1], t[2]);
+  tcpObj.quaternion.setFromRotationMatrix(m3to4(K.fromWPR(t[3], t[4], t[5])));
+  const u = curUF();
+  ufAxes.visible = state.active.uf !== 0 && !!u;
+  if (u) { ufAxes.position.set(...u.p); ufAxes.quaternion.setFromRotationMatrix(m3to4(u.R)); }
+}
+function applyJoints(v) {
+  g1.rotation.z = v[0] * D2R;
+  g2.rotation.y = v[1] * D2R;
+  g3.rotation.y = (-v[2] - v[1]) * D2R;
+  g4.rotation.x = v[3] * D2R;
+  g5.rotation.y = -v[4] * D2R;
+  g6.rotation.x = v[5] * D2R;
+}
+
+// ---------- 周辺設備 ----------
+const TABLE_TOP = 700, TABLE_AREA = { x0: 650, x1: 1250, y0: -400, y1: 400 };
+(function table(cx, cy, w, d, h) {
+  const g = new THREE.Group();
+  g.add(outline(mk(box(w, d, 40), MAT.table, [cx, cy, h - 20]), 0x3a4048));
+  for (const sx of [-1, 1]) for (const sy of [-1, 1])
+    g.add(mk(box(40, 40, h - 40), MAT.table, [cx + sx * (w / 2 - 30), cy + sy * (d / 2 - 30), (h - 40) / 2]));
+  scene.add(g);
+})(950, 0, 600, 800, TABLE_TOP);
+scene.add(mk(box(320, 100, 2), MAT.mark, [900, 180, TABLE_TOP + 1]));                         // 置き場
+
+// ---------- ワーク（複数）とハンド ----------
+const WORK = 60;
+const SUPPLY = new THREE.Vector3(900, -470, TABLE_TOP + WORK / 2); // コンベア端（ストッパー前）の取り出し位置
+const FINGER = { open: 60, grip: WORK / 2 + 7.5, empty: 10, speed: 200 };
+let works = [];                 // { mesh, falling, vz }
+let fingerX = FINGER.open, handClosed = false, heldW = null, gripCand = null, supplyT = 0, doneCount = 0;
+
+MAT.workRed = new THREE.MeshStandardMaterial({ color: 0xd8382f, roughness: 0.5 });
+function spawnWork(pos, red = false) {
+  const m = outline(mk(box(WORK, WORK, WORK), red ? MAT.workRed : MAT.work));
+  m.position.copy(pos); scene.add(m);
+  const w = { mesh: m, falling: false, vz: 0, red };
+  works.push(w);
+  if (works.length > 100) { const old = works.find((x) => x !== heldW); scene.remove(old.mesh); works.splice(works.indexOf(old), 1); }
+  return w;
+}
+function clearWorks() { for (const w of works) w.mesh.parent.remove(w.mesh); works = []; heldW = gripCand = null; doneCount = 0; supplyT = 0; }
+function resetWorks() { clearWorks(); spawnWork(SUPPLY); }
+resetWorks();
+
+function workBetweenFingers() {
+  for (const w of works) {
+    if (w === heldW || w.falling) continue;
+    const p = w.mesh.getWorldPosition(new THREE.Vector3());
+    gripObj.worldToLocal(p);
+    if (Math.abs(p.x) < 20 && Math.abs(p.y) < 20 && Math.abs(p.z) < 25) return w;
+  }
+  return null;
+}
+function releaseWork() {
+  const w = heldW; heldW = null;
+  monPlaced(w);
+  scene.attach(w.mesh);
+  const v = new THREE.Vector3(1, 0, 0).applyQuaternion(w.mesh.quaternion);
+  w.mesh.rotation.set(0, 0, Math.atan2(v.y, v.x));
+  w.falling = true; w.vz = 0;
+}
+function supportZ(w) {
+  const p = w.mesh.position;
+  let z = (p.x > TABLE_AREA.x0 && p.x < TABLE_AREA.x1 && p.y > TABLE_AREA.y0 && p.y < TABLE_AREA.y1) || onConveyorXY(p) ? TABLE_TOP : 0;
+  for (const o of works) { // 下にあるワークの上に積む
+    if (o === w || o === heldW || o.falling) continue;
+    const op = o.mesh.position;
+    if (Math.abs(op.x - p.x) < WORK * 0.9 && Math.abs(op.y - p.y) < WORK * 0.9 && op.z + WORK / 2 <= p.z - WORK / 2 + 1)
+      z = Math.max(z, op.z + WORK / 2);
+  }
+  return z;
+}
+function updateHand(dt) {
+  let target;
+  if (handClosed) {
+    if (!heldW && fingerX > FINGER.grip + 0.5) gripCand = workBetweenFingers();
+    target = heldW || gripCand ? FINGER.grip : FINGER.empty;
+  } else { target = FINGER.open; gripCand = null; }
+  const stp = FINGER.speed * Math.max(0, dt);
+  fingerX += Math.max(-stp, Math.min(stp, target - fingerX));
+  if (handClosed && gripCand && !heldW && Math.abs(fingerX - FINGER.grip) < 1e-6) { gripObj.attach(gripCand.mesh); heldW = gripCand; gripCand = null; }
+  if (!handClosed && heldW && fingerX > FINGER.grip + 1) releaseWork();
+  const done = Math.abs(fingerX - target) < 1e-6;
+  IO.RI[1] = handClosed && done;
+  IO.RI[2] = !handClosed && done;
+  IO.RI[3] = !!heldW;
+  fingers[0].position.set(fingerX, 0, 120);
+  fingers[1].position.set(-fingerX, 0, 120);
+}
+function updateWorks(dt) {
+  for (const w of works) {
+    if (!w.falling) continue;
+    const p = w.mesh.position, sz = supportZ(w);
+    w.vz -= 9800 * dt; p.z += w.vz * dt;
+    if (p.z - WORK / 2 <= sz) {
+      p.z = sz + WORK / 2; w.falling = false; w.vz = 0;
+      const onTable = p.x > TABLE_AREA.x0 && p.x < TABLE_AREA.x1 && p.y > TABLE_AREA.y0 && p.y < TABLE_AREA.y1;
+      if (onTable && sz >= TABLE_TOP) doneCount++;
+    }
+  }
+}
+
+// =============================================================
+//  コンベア（-Y から +Y へ流れ、端のストッパーで止まる）
+// =============================================================
+// すべて +Y 方向に流れる。1 = 入口（端のストッパーで止める）, 2 = 出口・青（良品）, 3 = 出口・赤（NG）
+const CONVS = {
+  1: { x: 900, w: 120, y0: -1400, y1: -440, top: TABLE_TOP, stopper: true },
+  2: { x: 800, w: 120, y0: 440, y1: 1400, top: TABLE_TOP, stopper: false },
+  3: { x: 1000, w: 120, y0: 440, y1: 1400, top: TABLE_TOP, stopper: false },
+};
+const CONV_NS = [1, 2, 3], OUT_NS = [2, 3];
+const CT = TABLE_TOP;
+const CONV_PICK_Y = CONVS[1].y1 - WORK / 2;          // 入口の端で止まったワークの中心 Y（-470）
+const CONV_PUT_Y = CONVS[2].y0 + WORK / 2;           // 出口の載せ位置 Y（+470）
+const OUT_SEN = { 2: { put: 3, end: 4 }, 3: { put: 6, end: 7 } };  // 出口コンベアのセンサー番号
+function convAt(p) { for (const n of CONV_NS) { const c = CONVS[n]; if (Math.abs(p.x - c.x) < c.w / 2 && p.y > c.y0 && p.y < c.y1) return n; } return 0; }
+function onConveyorXY(p) { return convAt(p) > 0; }
+MAT.belt = new THREE.MeshStandardMaterial({ color: 0x2b2e33, roughness: 0.9 });
+MAT.frame = new THREE.MeshStandardMaterial({ color: 0x5f8fb8, roughness: 0.5, metalness: 0.4 });
+MAT.lampOff = new THREE.MeshStandardMaterial({ color: 0x553333, roughness: 0.4 });
+MAT.lampOn = new THREE.MeshStandardMaterial({ color: 0x33ff77, emissive: 0x22cc55, emissiveIntensity: 1.5 });
+for (const n of CONV_NS) {
+  const c = CONVS[n], len = c.y1 - c.y0, mid = (c.y0 + c.y1) / 2;
+  c.len = len;
+  scene.add(mk(box(c.w, len, 30), MAT.belt, [c.x, mid, c.top - 15]));
+  for (const s of [-1, 1]) scene.add(outline(mk(box(15, len, 70), MAT.frame, [c.x + s * (c.w / 2 + 7.5), mid, c.top - 20]), 0x2c4a63)); // 側板（上面 Z715）
+  for (const y of [c.y0 + 60, c.y1 - 60]) for (const s of [-1, 1])
+    scene.add(mk(box(40, 40, c.top - 50), MAT.frame, [c.x + s * (c.w / 2 - 10), y, (c.top - 50) / 2]));
+  // ストッパー: 入口はロボット側の端、出口は先端（下流受け取り OFF のときだけ効く）
+  scene.add(outline(mk(box(c.w + 30, 10, 40), MAT.frame, [c.x, c.y1 + 5, c.top + 20]), 0x2c4a63));
+  // ベルトの模様（運転中に流れる）
+  c.cleats = [];
+  for (let i = 0; i < 16; i++) { const k = mk(box(c.w - 10, 10, 1), MAT.frame, [c.x, c.y0 + i * len / 16, c.top + 0.2]); k.castShadow = false; scene.add(k); c.cleats.push(k); }
+}
+// センサー（光電）: 本体とランプ
+function sensorAt(x, y) {
+  scene.add(mk(box(30, 30, 40), MAT.dark, [x + 95, y, CT + 30]));
+  const lamp = mk(new THREE.SphereGeometry(9, 12, 8), MAT.lampOff, [x + 95, y, CT + 58]);
+  scene.add(lamp); return lamp;
+}
+const senLamps = {
+  1: sensorAt(CONVS[1].x, CONV_PICK_Y),                 // 入口の端
+  2: sensorAt(CONVS[1].x, CONVS[1].y0 + WORK + 20),     // 入口の投入口
+  3: sensorAt(CONVS[2].x, CONV_PUT_Y),                  // 出口2の載せ位置
+  4: sensorAt(CONVS[2].x, CONVS[2].y1 - WORK / 2),      // 出口2の先端
+  6: sensorAt(CONVS[3].x, CONV_PUT_Y),                  // 出口3の載せ位置
+  7: sensorAt(CONVS[3].x, CONVS[3].y1 - WORK / 2),      // 出口3の先端
+};
+// 色センサー（入口の端、ロボットと反対側）
+{
+  const c = CONVS[1];
+  scene.add(mk(box(30, 30, 40), MAT.dark, [c.x - 95, CONV_PICK_Y, CT + 30]));
+  senLamps[5] = mk(new THREE.SphereGeometry(9, 12, 8), MAT.lampOff, [c.x - 95, CONV_PICK_Y, CT + 58]);
+  scene.add(senLamps[5]);
+}
+const SEN = { 1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false };
+const convRun = { 1: false, 2: false, 3: false };
+let convManual = false, feedT = 0;
+const shipped = { 2: 0, 3: 0 };
+
+function beltWorks(n) {
+  const zRest = CT + WORK / 2;
+  return works.filter((w) => w !== heldW && !w.falling && convAt(w.mesh.position) === n && Math.abs(w.mesh.position.z - zRest) < 1)
+    .sort((a, b) => b.mesh.position.y - a.mesh.position.y);   // 先頭（流れの先に近い順）
+}
+function updateConveyor(dt) {
+  const v = state.conv.speed;
+  for (const n of CONV_NS) {
+    const c = CONVS[n], onBelt = beltWorks(n);
+    if (!convRun[n]) continue;
+    const through = n !== 1 && state.conv.downstream[n];  // 出口: 下流が受け取るなら先端から搬出
+    let limit = through ? Infinity : c.y1 - WORK / 2;
+    for (const w of onBelt) {
+      const p = w.mesh.position;
+      if (p.y < limit) p.y = Math.min(p.y + v * dt, limit);
+      if (through && p.y >= c.y1 - WORK / 2) { scene.remove(w.mesh); works.splice(works.indexOf(w), 1); shipped[n]++; continue; }
+      limit = Math.min(limit, p.y) - WORK - 2;              // 前のワークに詰まって止まる
+    }
+    for (const k of c.cleats) { k.position.y += v * dt; if (k.position.y > c.y1) k.position.y -= c.len; }
+  }
+  const b1 = beltWorks(1);
+  const atEnd = b1.find((w) => w.mesh.position.y >= CONV_PICK_Y - 3);
+  SEN[1] = !!atEnd;
+  SEN[2] = b1.some((w) => w.mesh.position.y < CONVS[1].y0 + WORK + 50);
+  SEN[5] = !!(atEnd && atEnd.red);                          // 色センサー: 端のワークが赤
+  for (const n of OUT_NS) {
+    const b = beltWorks(n), s = OUT_SEN[n];
+    SEN[s.put] = b.some((w) => w.mesh.position.y < CONV_PUT_Y + WORK + 10);
+    SEN[s.end] = b.some((w) => w.mesh.position.y >= CONVS[n].y1 - WORK / 2 - 3);
+  }
+  for (const n of Object.keys(senLamps)) senLamps[n].material = SEN[n] ? MAT.lampOn : MAT.lampOff;
+  // 入口への自動投入（赤の割合は設定値）
+  if (state.conv.feed && !SEN[2]) {
+    feedT += dt;
+    if (feedT >= state.conv.interval) {
+      spawnWork(new THREE.Vector3(CONVS[1].x, CONVS[1].y0 + WORK / 2 + 5, CT + WORK / 2), Math.random() * 100 < state.conv.redPct);
+      feedT = 0;
+    }
+  } else if (SEN[2]) feedT = 0;
+}
+function clearConveyorWorks() {
+  for (const w of works.slice()) if (w !== heldW && onConveyorXY(w.mesh.position)) { scene.remove(w.mesh); works.splice(works.indexOf(w), 1); }
+}
+
+// =============================================================
+//  簡易 PLC
+// =============================================================
+const Mrel = {};
+let plcRules = [], plcTargets = new Set();
+function loadPLC(text) {
+  const r = RobotPLC.parseRules(text);
+  if (r.errors.length) return r.errors;
+  plcRules = r.rules;
+  plcTargets = new Set(r.rules.filter((x) => x.kind === "DI").map((x) => x.n));
+  return [];
+}
+function plcGet(k, n) {
+  if (k === "M") return !!Mrel[n];
+  if (k === "SEN") return !!SEN[n];
+  if (k === "CONV") return !!convRun[n];
+  return !!IO[k][n];
+}
+function plcSet(k, n, v) {
+  if (k === "M") Mrel[n] = v;
+  else if (k === "CONV") { if (convRun[n] !== undefined) convRun[n] = v; }
+  else IO[k][n] = v;
+}
+function plcScan(dt) {
+  if (state.plc.run) RobotPLC.scan(plcRules, dt, plcGet, plcSet);
+  else for (const n of CONV_NS) convRun[n] = convManual;
+}
+loadPLC(state.plc.text);
+
+// =============================================================
+//  干渉チェック（ロボット側はカプセル、相手側は箱で判定）
+// =============================================================
+const COL_TOL = 1; // mm: これより深くめり込むと干渉
+const CAPS = [
+  { name: "上腕", obj: g2, a: [0, 0, 80], b: [0, 0, 560], r: 85 },
+  { name: "ひじ", obj: g3, a: [0, 0, 0], b: [0, 0, 150], r: 105 },
+  { name: "前腕", obj: g3, a: [-230, 0, a3], b: [170, 0, a3], r: 85 },
+  { name: "前腕", obj: g4, a: [170, 0, 0], b: [d4 - 80, 0, 0], r: 70 },
+  { name: "手首", obj: g5, a: [0, 0, 0], b: [80, 0, 0], r: 58 },
+  { name: "ハンド", obj: toolMount, a: [-35, 0, 45], b: [35, 0, 45], r: 35 },
+];
+// 指（15×40×80）は幅方向に2本のカプセルで覆う
+for (const f of fingers) for (const y of [-13, 13]) CAPS.push({ name: "指", obj: f, a: [0, y, -33], b: [0, y, 33], r: 7 });
+const STATIC_OBS = [{ name: "テーブル", min: [650, -400, 660], max: [1250, 400, 700] }];
+for (const x of [680, 1220]) for (const y of [-370, 370]) STATIC_OBS.push({ name: "テーブルの脚", min: [x - 20, y - 20, 0], max: [x + 20, y + 20, 660] });
+for (const n of CONV_NS) {
+  const c = CONVS[n], hw = c.w / 2, nm = ["", "入口コンベア", "出口コンベア2", "出口コンベア3"][n];
+  STATIC_OBS.push({ name: nm, min: [c.x - hw, c.y0, 0], max: [c.x + hw, c.y1, c.top] });
+  for (const s of [-1, 1]) STATIC_OBS.push({ name: nm + "の側板", min: [c.x + (s < 0 ? -hw - 15 : hw), c.y0, 0], max: [c.x + (s < 0 ? -hw : hw + 15), c.y1, c.top + 15] });
+  STATIC_OBS.push({ name: nm + "のストッパー", min: [c.x - hw - 15, c.y1, c.top], max: [c.x + hw + 15, c.y1 + 10, c.top + 40] });
+}
+const WMIN = [-WORK / 2, -WORK / 2, -WORK / 2], WMAX = [WORK / 2, WORK / 2, WORK / 2];
+// 箱までの符号付き距離（外: +, 内: −）
+function sdBox(p, mn, mx) {
+  const qx = Math.abs(p.x - (mn[0] + mx[0]) / 2) - (mx[0] - mn[0]) / 2;
+  const qy = Math.abs(p.y - (mn[1] + mx[1]) / 2) - (mx[1] - mn[1]) / 2;
+  const qz = Math.abs(p.z - (mn[2] + mx[2]) / 2) - (mx[2] - mn[2]) / 2;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+}
+const _lp = new THREE.Vector3();
+function localSd(obj, mn, mx) {
+  obj.updateMatrixWorld();
+  const inv = obj.matrixWorld.clone().invert();
+  return (p) => sdBox(_lp.copy(p).applyMatrix4(inv), mn, mx);
+}
+function obstacleList() {
+  const list = STATIC_OBS.map((o) => ({ name: o.name, sd: (p) => sdBox(p, o.min, o.max) }));
+  list.push({ name: "床", sd: (p) => p.z });
+  for (const w of works) if (w !== heldW) list.push({ name: "ワーク", sd: localSd(w.mesh, WMIN, WMAX) });
+  for (const m of models) if (m.collide) {
+    const bb = m.mesh.geometry.boundingBox;
+    list.push({ name: m.name, sd: localSd(m.mesh, bb.min.toArray(), bb.max.toArray()) });
+  }
+  return list;
+}
+function checkCollision() {
+  const obs = obstacleList();
+  let worst = { pen: -Infinity };
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), P = new THREE.Vector3();
+  const test = (name, p, r) => {
+    for (const o of obs) { const pen = r - o.sd(p); if (pen > worst.pen) worst = { pen, link: name, obs: o.name, point: p.clone() }; }
+  };
+  for (const c of CAPS) {
+    A.set(...c.a); c.obj.localToWorld(A); B.set(...c.b); c.obj.localToWorld(B);
+    const n = Math.max(1, Math.ceil(A.distanceTo(B) / (c.r * 0.5)));
+    for (let i = 0; i <= n; i++) { P.lerpVectors(A, B, i / n); test(c.name, P, c.r); }
+  }
+  if (heldW) { heldW.mesh.getWorldPosition(P); test("把持ワーク", P, WORK / 2 - 1); }
+  return worst;
+}
+// 判定用形状の表示
+const capMat = new THREE.MeshBasicMaterial({ color: 0xff3b30, wireframe: true, transparent: true, opacity: 0.35 });
+const capMeshes = CAPS.map((c) => {
+  const a = new THREE.Vector3(...c.a), b = new THREE.Vector3(...c.b);
+  const m = new THREE.Mesh(new THREE.CapsuleGeometry(c.r, a.distanceTo(b), 4, 12), capMat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  m.visible = false; c.obj.add(m);
+  return m;
+});
+// 干渉した場所の印
+const hitMark = new THREE.Mesh(new THREE.SphereGeometry(28, 20, 12), new THREE.MeshBasicMaterial({ color: 0xff2020, transparent: true, opacity: 0.75, depthTest: false }));
+hitMark.renderOrder = 10; hitMark.visible = false; scene.add(hitMark);
+let hitT = 0, lastPen = -Infinity;
+
+// =============================================================
+//  手首中心の動作範囲（J1 まわりに回した形）
+// =============================================================
+const reachGroup = new THREE.Group(); reachGroup.visible = false; scene.add(reachGroup);
+(function buildReach() {
+  const bins = new Map();
+  for (let j2 = K.LIMITS[1][0]; j2 <= K.LIMITS[1][1]; j2 += 2)
+    for (let j3 = K.LIMITS[2][0]; j3 <= K.LIMITS[2][1]; j3 += 2) {
+      const t2 = j2 * D2R, t3 = j3 * D2R;
+      const r = a1 + a2 * Math.sin(t2) + d4 * Math.cos(t3) - a3 * Math.sin(t3);
+      const z = d1 + a2 * Math.cos(t2) + d4 * Math.sin(t3) + a3 * Math.cos(t3);
+      const k = Math.round(z / 20);
+      bins.set(k, Math.max(bins.get(k) || 0, Math.abs(r)));
+    }
+  const ks = [...bins.keys()].sort((x, y) => x - y);
+  const pts = [new THREE.Vector2(0, ks[0] * 20), ...ks.map((k) => new THREE.Vector2(bins.get(k), k * 20)), new THREE.Vector2(0, ks[ks.length - 1] * 20)];
+  const L1 = K.LIMITS[0];
+  const geo = new THREE.LatheGeometry(pts, 72, (L1[0] + 90) * D2R, (L1[1] - L1[0]) * D2R);
+  geo.rotateX(Math.PI / 2);
+  reachGroup.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x2f7fd8, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false })));
+  const sec = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p) => new THREE.Vector3(p.x, 0, p.y))), new THREE.LineBasicMaterial({ color: 0x1f5fb0 }));
+  const secG = new THREE.Group(); secG.add(sec); g1.add(secG);   // 今の J1 の断面
+  reachGroup.userData.section = sec;
+})();
+
+// =============================================================
+//  STL モデル
+// =============================================================
+const MODEL_KEY = "robosim.models.v1";
+MAT.model = new THREE.MeshStandardMaterial({ color: 0x8fb3a0, roughness: 0.6, metalness: 0.2 });
+let models = [];
+function b64FromBuf(buf) {
+  const u = new Uint8Array(buf); let s = "";
+  for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function bufFromB64(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+function addModel(rec) {
+  const geo = new STLLoader().parse(bufFromB64(rec.b64));
+  geo.scale(rec.scale, rec.scale, rec.scale);
+  geo.computeVertexNormals(); // 法線が入っていない STL でも正しく陰が付くように
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox;
+  geo.translate(-(bb.min.x + bb.max.x) / 2, -(bb.min.y + bb.max.y) / 2, -bb.min.z); // 原点 = 底面の中心
+  geo.computeBoundingBox();
+  const mesh = mk(geo, MAT.model);
+  if (geo.attributes.position.count < 600000) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 30), new THREE.LineBasicMaterial({ color: 0x33443a })));
+  scene.add(mesh);
+  const m = Object.assign({}, rec, { mesh });
+  models.push(m); placeModel(m);
+  return m;
+}
+function placeModel(m) { m.mesh.position.set(...m.pos); m.mesh.rotation.set(0, 0, m.rz * D2R); }
+function modelRecs() { return models.map(({ mesh, ...r }) => r); }
+function saveModels() { try { localStorage.setItem(MODEL_KEY, JSON.stringify(modelRecs())); return true; } catch (e) { return false; } }
+function clearModels() { for (const m of models) scene.remove(m.mesh); models = []; }
+try { for (const r of JSON.parse(localStorage.getItem(MODEL_KEY)) || []) addModel(r); } catch (e) { /* なし */ }
+
+// ---------- TCP 軌跡 ----------
+const TRAIL_MAX = 20000;
+const trailPos = new Float32Array(TRAIL_MAX * 3);
+const trailGeo = new THREE.BufferGeometry();
+trailGeo.setAttribute("position", new THREE.BufferAttribute(trailPos, 3));
+trailGeo.setDrawRange(0, 0);
+const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xe0342b }));
+trail.frustumCulled = false;
+scene.add(trail);
+let trailN = 0; const lastTrail = new THREE.Vector3(1e9, 0, 0);
+function pushTrail(p) {
+  const v = new THREE.Vector3(...p);
+  if (v.distanceTo(lastTrail) < 2) return;
+  if (trailN >= TRAIL_MAX) trailN = 0;
+  trailPos.set([v.x, v.y, v.z], trailN * 3); trailN++;
+  trailGeo.setDrawRange(0, trailN); trailGeo.attributes.position.needsUpdate = true;
+  lastTrail.copy(v);
+}
+function clearTrail() { trailN = 0; trailGeo.setDrawRange(0, 0); lastTrail.set(1e9, 0, 0); }
+
+// =============================================================
+//  共通 UI
+// =============================================================
+function $(id) { return document.getElementById(id); }
+const fmt = (v) => { const s = (+v).toFixed(1); return s === "-0.0" ? "0.0" : s; };
+const num = (v) => String(+(+v).toFixed(3));
+const statusEl = $("status");
+function setStatus(text, level = "") { statusEl.textContent = text; statusEl.className = level; }
+const busy = () => exec.running;
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// タブ
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("tabs").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("show", t.id === "tab-" + b.dataset.t));
+});
+
+// ---------- 入出力とハンド ----------
+const IO = { RO: { 1: false, 2: true }, DO: {}, DI: {}, RI: {} };
+const IO_DEF = {
+  RI: [[1, "閉端"], [2, "開端"], [3, "ワーク"]],
+  RO: [[1, "閉"], [2, "開"], [3, ""], [4, ""]],
+  DI: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, ""]),
+  DO: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => [n, ""]),
+};
+const ioEls = {};
+for (const kind of Object.keys(IO_DEF)) {
+  const el = $("io" + kind);
+  const tag = kind === "RI" ? "span" : "button";
+  el.innerHTML = IO_DEF[kind].map(([n, l]) => `<${tag} class="lb" data-n="${n}"><i></i>${kind}${n}${l ? " " + l : ""}</${tag}>`).join("");
+  el.querySelectorAll(".lb").forEach((x) => (ioEls[kind + x.dataset.n] = x));
+  if (kind === "RI") continue;
+  el.addEventListener("click", (e) => {
+    const b = e.target.closest(".lb"); if (!b) return;
+    const n = +b.dataset.n;
+    if (kind === "DI") {
+      if (state.plc.run && plcTargets.has(n)) { setStatus(`DI[${n}] は PLC が制御しています（PLC・コンベア タブ）`, "warn"); return; }
+      IO.DI[n] = !IO.DI[n]; setStatus(`DI[${n}]=${IO.DI[n] ? "ON" : "OFF"}（外部入力を切り替え）`); return;
+    }
+    if (busy()) { setStatus("プログラム実行中は強制出力できません", "warn"); return; }
+    setOut(kind, n, !IO[kind][n]);
+    setStatus(`${kind}[${n}]=${IO[kind][n] ? "ON" : "OFF"}（強制出力）`);
+  });
+}
+function renderIO() {
+  for (const kind of Object.keys(IO_DEF))
+    for (const [n] of IO_DEF[kind]) ioEls[kind + n].classList.toggle("on", !!IO[kind][n]);
+  for (const [n] of IO_DEF.DI) ioEls["DI" + n].classList.toggle("plc", state.plc.run && plcTargets.has(n));
+  for (let n = 1; n <= 8; n++) $("M" + n).classList.toggle("on", !!Mrel[n]);
+  for (const n of CONV_NS) $("lampCONV" + n).classList.toggle("on", convRun[n]);
+  for (const n of [1, 2, 3, 4, 5, 6, 7]) $("lampSEN" + n).classList.toggle("on", SEN[n]);
+  for (const n of OUT_NS) $("shipped" + n).textContent = shipped[n];
+  $("doneCount").textContent = doneCount;
+  $("workState").textContent = heldW ? "ハンドで把持中" : "";
+}
+function setOut(kind, idx, val) {
+  IO[kind][idx] = val;
+  if (IO.RO[1] && !IO.RO[2]) handClosed = true;        // ダブルソレノイド
+  else if (IO.RO[2] && !IO.RO[1]) handClosed = false;
+  $("handBtn").textContent = handClosed ? "ハンド 開" : "ハンド 閉";
+}
+function setHand(closed) {
+  if (closed) { setOut("RO", 2, false); setOut("RO", 1, true); }
+  else { setOut("RO", 1, false); setOut("RO", 2, true); }
+}
+let pulses = [];
+function pulse(kind, idx, sec) { setOut(kind, idx, true); pulses.push({ kind, idx, t: sec }); }
+$("handBtn").addEventListener("click", () => {
+  if (busy()) return;
+  setHand(!handClosed);
+  setStatus(handClosed ? "RO[1]=ON ハンド閉" : "RO[2]=ON ハンド開");
+});
+$("workResetBtn").addEventListener("click", () => { resetWorks(); setStatus("ワークを片付けて、コンベア端に1個置きました", "ok"); });
+
+// ---------- ジョグ ----------
+let frame = "joint";
+const LABELS = { joint: ["J1", "J2", "J3", "J4", "J5", "J6"], cart: ["X", "Y", "Z", "W", "P", "R"] };
+const jogRows = $("jogRows");
+const jogVals = [];
+for (let i = 0; i < 6; i++) {
+  const row = document.createElement("div"); row.className = "jog";
+  row.innerHTML = `<span class="lbl"></span><button data-i="${i}" data-d="-1">−</button><span class="val"></span><button data-i="${i}" data-d="1">＋</button>`;
+  jogRows.appendChild(row);
+  jogVals.push(row);
+}
+function refreshJogLabels() {
+  const L = frame === "joint" ? LABELS.joint : LABELS.cart;
+  jogVals.forEach((r, i) => (r.querySelector(".lbl").textContent = L[i]));
+}
+refreshJogLabels();
+$("frameSel").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  frame = b.dataset.f;
+  $("frameSel").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  refreshJogLabels();
+  setStatus({ joint: "関節ジョグ: 各軸を個別に動かします", world: "ワールドジョグ: 床基準の XYZ 方向に動かします",
+    user: `ユーザージョグ: UF${state.active.uf} の XYZ 方向に動かします`, tool: `ツールジョグ: UT${state.active.ut} 基準（Z=指先方向）に動かします` }[frame]);
+});
+const ovr = $("ovr");
+ovr.addEventListener("input", () => ($("ovrVal").textContent = ovr.value + "%"));
+
+let jog = null;
+jogRows.addEventListener("pointerdown", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (busy()) { setStatus("プログラム実行中はジョグできません（■停止してください）", "warn"); return; }
+  motion = null;
+  b.setPointerCapture(e.pointerId); b.classList.add("held");
+  jog = { i: +b.dataset.i, dir: +b.dataset.d, btn: b };
+});
+const stopJog = () => { if (jog) jog.btn.classList.remove("held"); jog = null; };
+jogRows.addEventListener("pointerup", stopJog);
+jogRows.addEventListener("pointercancel", stopJog);
+window.addEventListener("blur", stopJog);
+
+function doJog(dt) {
+  const ov = ovr.value / 100;
+  const { i, dir } = jog;
+  if (frame === "joint") {
+    const lim = K.LIMITS[i];
+    let v = q[i] + dir * JOG_SPEED.joint * ov * dt;
+    if (v <= lim[0] || v >= lim[1]) {
+      v = Math.min(lim[1], Math.max(lim[0], v));
+      setStatus(`J${i + 1} が可動範囲の限界です（${lim[0]}〜${lim[1]}°）`, "warn");
+    } else setStatus(`関節ジョグ J${i + 1}`, "");
+    q[i] = v;
+    return;
+  }
+  const tool = curTool();
+  const T = K.fk(q, tool).tcp;
+  const U = frame === "user" ? curUF().R : null;
+  let R = T.R, p = T.p.slice();
+  if (i < 3) {
+    const d = [0, 0, 0]; d[i] = dir * JOG_SPEED.lin * ov * dt;
+    p = K.add(p, frame === "world" ? d : frame === "user" ? K.mv(U, d) : K.mv(R, d));
+  } else {
+    const a = dir * JOG_SPEED.rot * ov * dt * D2R;
+    const Ra = [K.rx, K.ry, K.rz][i - 3](a);
+    R = frame === "world" ? K.mul(Ra, R) : frame === "user" ? K.mul(K.mul(U, K.mul(Ra, K.tr(U))), R) : K.mul(R, Ra);
+  }
+  const s = K.ik({ R, p }, tool, q);
+  if (!s) { setStatus("到達できない位置、または関節の可動範囲外です", "err"); stopJog(); return; }
+  const jump = Math.max(...s.q.map((v, k) => Math.abs(v - q[k])));
+  if (jump > 8) { setStatus("特異点付近のため停止しました（関節ジョグで姿勢を変えてください）", "err"); stopJog(); return; }
+  q = s.q;
+  setStatus(`${{ world: "ワールド", user: "ユーザー", tool: "ツール" }[frame]}ジョグ ${LABELS.cart[i]}${dir > 0 ? "+" : "−"}`, "");
+}
+
+// ---------- 現在位置表示 ----------
+function curXYZWPR(qq = q) {
+  return K.poseToXYZWPR(K.poseMul(K.poseInv(curUF()), K.fk(qq, curTool()).tcp));
+}
+function updateDisplay() {
+  const c = curXYZWPR();
+  let html = "";
+  for (let i = 0; i < 6; i++)
+    html += `<tr><td class="k">${LABELS.joint[i]}</td><td class="v">${fmt(q[i])}°</td><td style="width:20px"></td><td class="k">${LABELS.cart[i]}</td><td class="v">${fmt(c[i])}${i < 3 ? " mm" : "°"}</td></tr>`;
+  $("posTbl").innerHTML = html;
+  $("cfg").textContent = "形態 CONFIG: " + K.config(q);
+  const vals = frame === "joint" ? q : frame === "user" ? c : K.poseToXYZWPR(K.fk(q, curTool()).tcp);
+  jogVals.forEach((r, i) => (r.querySelector(".val").textContent = fmt(vals[i])));
+  if ($("trailChk").checked) pushTrail(K.fk(q, curTool()).tcp.p);
+}
+$("trailChk").addEventListener("change", () => (trail.visible = $("trailChk").checked));
+$("clearTrail").addEventListener("click", clearTrail);
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => setView(b.dataset.view)));
+
+// UF/UT の選択
+function fillFrameSelects() {
+  $("ufSel").innerHTML = [0, 1, 2, 3, 4, 5].map((n) => `<option value="${n}">UF${n}${n === 0 ? "（ワールド）" : ""}</option>`).join("");
+  $("utSel").innerHTML = [1, 2, 3, 4, 5].map((n) => `<option value="${n}">UT${n}</option>`).join("");
+  syncFrameSelects();
+}
+function syncFrameSelects() { $("ufSel").value = state.active.uf; $("utSel").value = state.active.ut; refreshFrameVisuals(); }
+function setFrameNum(kind, n) { state.active[kind === "UF" ? "uf" : "ut"] = n; syncFrameSelects(); save(); }
+$("ufSel").addEventListener("change", () => { if (busy()) return syncFrameSelects(); setFrameNum("UF", +$("ufSel").value); });
+$("utSel").addEventListener("change", () => { if (busy()) return syncFrameSelects(); setFrameNum("UT", +$("utSel").value); });
+fillFrameSelects();
+
+// ---------- 直接入力で移動 ----------
+let tgtType = "joint";
+const tgtInputs = $("tgtInputs");
+function buildInputs(vals) {
+  const L = tgtType === "joint" ? LABELS.joint : LABELS.cart;
+  tgtInputs.innerHTML = L.map((l, i) => `<label>${l}<input type="number" step="1" value="${fmt(vals[i])}"></label>`).join("");
+}
+function currentValues() { return tgtType === "joint" ? q.slice() : curXYZWPR(); }
+buildInputs(currentValues());
+$("tgtSel").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  tgtType = b.dataset.t;
+  $("tgtSel").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  buildInputs(currentValues());
+});
+$("fillBtn").addEventListener("click", () => buildInputs(currentValues()));
+
+let motion = null;
+function startMove(target, label) {
+  if (busy()) { setStatus("プログラム実行中です（■停止してください）", "warn"); return; }
+  const ov = ovr.value / 100;
+  const maxD = Math.max(...target.map((v, i) => Math.abs(v - q[i])));
+  const T = Math.max(0.3, maxD / (90 * ov));
+  motion = { from: q.slice(), to: target.slice(), t: 0, T, label };
+  setStatus(`${label}（約 ${T.toFixed(1)} 秒）`, "");
+}
+$("moveBtn").addEventListener("click", () => {
+  const v = [...tgtInputs.querySelectorAll("input")].map((x) => parseFloat(x.value));
+  if (v.some(isNaN)) { setStatus("数値を入力してください", "err"); return; }
+  let target;
+  if (tgtType === "joint") {
+    const bad = v.findIndex((x, i) => x < K.LIMITS[i][0] || x > K.LIMITS[i][1]);
+    if (bad >= 0) { setStatus(`J${bad + 1} が可動範囲外です（${K.LIMITS[bad][0]}〜${K.LIMITS[bad][1]}°）`, "err"); return; }
+    target = v;
+  } else {
+    const s = K.ik(K.poseMul(curUF(), K.poseFromXYZWPR(v)), curTool(), q);
+    if (!s) { setStatus("その位置・姿勢には到達できません", "err"); return; }
+    target = s.q;
+  }
+  startMove(target, "目標位置へ移動中");
+});
+function stepMotion(dt) {
+  motion.t += dt;
+  const u = Math.min(1, motion.t / motion.T);
+  const s = u * u * (3 - 2 * u);
+  q = motion.from.map((a, i) => a + (motion.to[i] - a) * s);
+  if (u >= 1) { setStatus("移動完了: " + K.config(q), "ok"); motion = null; }
+}
+
+// ---------- リセット ----------
+$("homeBtn2").addEventListener("click", () => startMove(HOME, "ホームへ移動中"));
+$("oriResetBtn").addEventListener("click", () => {
+  if (jog) return;
+  const T = K.fk(q, curTool()).tcp;
+  const s = K.ik({ R: K.fromWPR(180, 0, 0), p: T.p }, curTool(), q);
+  if (!s) { setStatus("この位置ではハンドを真下に向けられません（位置を変えてください）", "err"); return; }
+  startMove(s.q, "姿勢リセット中（W=180, P=0, R=0）");
+});
+$("initBtn").addEventListener("click", () => {
+  stopJog(); motion = null;
+  if (exec.running) exec.halt("停止しました");
+  q = HOME.slice();
+  setHand(false);
+  IO.DO = {}; IO.DI = {}; IO.RO[3] = IO.RO[4] = false; pulses = [];
+  fingerX = FINGER.open; resetWorks();
+  for (const k of Object.keys(Mrel)) delete Mrel[k];
+  loadPLC(state.plc.text); feedT = 0; shipped[2] = shipped[3] = 0; convManual = false; resetMon();
+  for (const n of CONV_NS) convRun[n] = false;
+  $("convManual").textContent = "手動運転 OFF";
+  clearTrail();
+  setView("iso");
+  buildInputs(currentValues());
+  setStatus("すべて初期状態に戻しました（プログラム・レジスタ・座標系はそのまま）", "ok");
+});
+
+// =============================================================
+//  レジスタ と 座標系 の画面
+// =============================================================
+const N_R = 20, N_PR = 10;
+(function buildRegs() {
+  let h = "";
+  for (let n = 1; n <= N_R; n++) h += `<span class="k2">R[${n}]</span><input type="number" step="any" data-r="${n}">`;
+  $("rGrid").innerHTML = h;
+  h = "";
+  for (let i = 1; i <= N_PR; i++)
+    h += `<div class="xyz"><span class="k2">PR[${i}]</span>${[0, 1, 2, 3, 4, 5].map((j) => `<input type="number" step="any" data-pr="${i}" data-j="${j}">`).join("")}</div>`;
+  $("prGrid").innerHTML = h;
+  const xyzRows = (kind, from, to) => {
+    let s = "";
+    for (let n = from; n <= to; n++)
+      s += `<div class="xyz"><span class="k2">${kind}${n}</span>${[0, 1, 2, 3, 4, 5].map((j) => `<input type="number" step="any" data-${kind.toLowerCase()}="${n}" data-j="${j}">`).join("")}</div>`;
+    return s;
+  };
+  $("ufGrid").innerHTML = xyzRows("UF", 1, PG.N_UF);
+  $("utGrid").innerHTML = xyzRows("UT", 1, PG.N_UT);
+})();
+let regsDirty = true;
+function renderRegs() {
+  const act = document.activeElement;
+  document.querySelectorAll("[data-r]").forEach((el) => { if (el !== act) el.value = num(getR(+el.dataset.r)); });
+  document.querySelectorAll("[data-pr]").forEach((el) => { if (el !== act) el.value = num(getPR(+el.dataset.pr)[+el.dataset.j]); });
+  document.querySelectorAll("[data-uf]").forEach((el) => { if (el !== act) el.value = num(state.frames.UF[el.dataset.uf][+el.dataset.j]); });
+  document.querySelectorAll("[data-ut]").forEach((el) => { if (el !== act) el.value = num(state.frames.UT[el.dataset.ut][+el.dataset.j]); });
+  regsDirty = false;
+}
+document.addEventListener("change", (e) => {
+  const el = e.target, v = parseFloat(el.value) || 0;
+  if (el.dataset.r) state.regs.R[el.dataset.r] = v;
+  else if (el.dataset.pr) { const a = getPR(+el.dataset.pr); a[+el.dataset.j] = v; state.regs.PR[el.dataset.pr] = a; }
+  else if (el.dataset.uf) { state.frames.UF[el.dataset.uf][+el.dataset.j] = v; refreshFrameVisuals(); }
+  else if (el.dataset.ut) { state.frames.UT[el.dataset.ut][+el.dataset.j] = v; refreshFrameVisuals(); }
+  else return;
+  save(); regsDirty = true;
+});
+$("rClear").addEventListener("click", () => { state.regs.R = {}; save(); regsDirty = true; });
+$("prClear").addEventListener("click", () => { state.regs.PR = {}; save(); regsDirty = true; });
+$("ufFromTcp").addEventListener("click", () => {
+  const n = state.active.uf;
+  if (n === 0) { setStatus("UF0（ワールド）は変更できません。現在位置欄で UF1〜5 を選んでください", "warn"); return; }
+  const p = K.fk(q, curTool()).tcp.p;
+  state.frames.UF[n] = [p[0], p[1], p[2], 0, 0, 0];
+  save(); regsDirty = true; refreshFrameVisuals();
+  setStatus(`UF${n} の原点を X${fmt(p[0])} Y${fmt(p[1])} Z${fmt(p[2])} にしました（向きはワールドと同じ）`, "ok");
+});
+
+// =============================================================
+//  TP プログラム
+// =============================================================
+let viewName = state.current;     // 表示中のプログラム
+let cursor = 0, execLine = -1;
+const prog = () => state.programs[viewName];
+const progList = $("progList");
+
+function fillProgSel() {
+  $("progSel").innerHTML = Object.keys(state.programs).sort().map((n) => `<option>${n}</option>`).join("");
+  $("progSel").value = viewName;
+}
+function showProgram(name) {
+  if (!state.programs[name]) return;
+  if (name !== viewName) { viewName = name; cursor = 0; $("progSel").value = name; }
+}
+$("progSel").addEventListener("change", () => {
+  if (busy()) { $("progSel").value = viewName; return; }
+  viewName = $("progSel").value; state.current = viewName; cursor = 0; save(); renderProgram();
+});
+function askName(msg, def) {
+  const s = prompt(msg + "\n（英大文字・数字・_ で 16 文字まで。例: PICK2）", def || "");
+  if (s === null) return null;
+  const n = s.trim().toUpperCase();
+  if (!/^[A-Z_][A-Z0-9_]{0,15}$/.test(n)) { setStatus("名前は英字で始まる英数字と _ で付けてください", "err"); return null; }
+  if (state.programs[n]) { setStatus(`${n} はすでにあります`, "err"); return null; }
+  return n;
+}
+$("newProgBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const n = askName("新しいプログラムの名前"); if (!n) return;
+  state.programs[n] = { lines: [], pos: {} }; viewName = state.current = n; cursor = 0;
+  save(); fillProgSel(); renderProgram(); setStatus(`${n} を作りました`, "ok");
+});
+$("renProgBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const n = askName(`${viewName} の新しい名前`, viewName); if (!n) return;
+  state.programs[n] = state.programs[viewName]; delete state.programs[viewName];
+  viewName = state.current = n; save(); fillProgSel(); renderProgram();
+  setStatus(`名前を ${n} に変えました（CALL している側の名前は手で直してください）`, "ok");
+});
+$("delProgBtn").addEventListener("click", () => {
+  if (guard()) return;
+  if (Object.keys(state.programs).length <= 1) { setStatus("最後のプログラムは削除できません", "warn"); return; }
+  if (!confirm(`${viewName} を削除しますか？`)) return;
+  delete state.programs[viewName];
+  viewName = state.current = Object.keys(state.programs).sort()[0]; cursor = 0;
+  save(); fillProgSel(); renderProgram();
+});
+
+function lineClass(ins) {
+  if (ins.type === "comment") return "comment";
+  if (ins.type === "error") return "bad";
+  if (["lbl", "jmp", "if", "call", "end"].includes(ins.type)) return "flow";
+  if (ins.type === "motion" && ins.target === "P" && !prog().pos[ins.p]) return "bad";
+  return "";
+}
+function renderProgram() {
+  const L = prog().lines;
+  let html = "";
+  L.forEach((s, i) => {
+    const ins = PG.parseLine(s);
+    const cls = ["ln", lineClass(ins)];
+    if (i === cursor) cls.push("cur");
+    if (i === execLine) cls.push("exec");
+    html += `<div class="${cls.join(" ")}" data-i="${i}"><span class="no">${i + 1}:</span><span class="tx">${escapeHtml(s)}${s ? " ;" : ""}</span></div>`;
+  });
+  html += `<div class="ln end${cursor >= L.length ? " cur" : ""}" data-i="${L.length}"><span class="no"></span><span class="tx">[End]</span></div>`;
+  progList.innerHTML = html;
+  const cur = progList.querySelector(".exec") || progList.querySelector(".cur");
+  if (cur) {
+    const top = cur.offsetTop - progList.offsetTop, h = progList.clientHeight;
+    if (top < progList.scrollTop || top > progList.scrollTop + h - 24) progList.scrollTop = top - h / 2;
+  }
+  renderPosInfo();
+}
+function renderPosInfo() {
+  const ins = PG.parseLine(prog().lines[cursor] ?? "");
+  const el = $("posInfo");
+  el.style.color = "";
+  if (ins.type === "error") { el.textContent = "⚠ " + ins.msg; el.style.color = "var(--err)"; return; }
+  if (ins.type !== "motion") { el.textContent = ""; return; }
+  if (ins.target === "PR") { const v = getPR(ins.p); el.textContent = `PR[${ins.p}] (UF で解釈)\nX ${fmt(v[0])}  Y ${fmt(v[1])}  Z ${fmt(v[2])}\nW ${fmt(v[3])}  P ${fmt(v[4])}  R ${fmt(v[5])}`; return; }
+  const P = prog().pos[ins.p];
+  if (!P) { el.textContent = `P[${ins.p}]: 未教示（ロボットを動かして「位置修正」で記録）`; return; }
+  const uf = ufPose(P.uf) || K.POSE_I, ut = utArr(P.ut) || HAND_TOOL;
+  const c = K.poseToXYZWPR(K.poseMul(K.poseInv(uf), K.fk(P.q, ut).tcp));
+  el.textContent =
+    `P[${ins.p}]  UF:${P.uf} UT:${P.ut}  CONFIG: ${K.config(P.q)}\n` +
+    `X ${fmt(c[0]).padStart(8)}  Y ${fmt(c[1]).padStart(8)}  Z ${fmt(c[2]).padStart(8)}\n` +
+    `W ${fmt(c[3]).padStart(8)}  P ${fmt(c[4]).padStart(8)}  R ${fmt(c[5]).padStart(8)}` +
+    (ins.offset ? `\n＋ ${ins.offset},PR[${ins.offPR}] = ${getPR(ins.offPR).map(fmt).join(", ")}` : "");
+}
+progList.addEventListener("click", (e) => {
+  const r = e.target.closest(".ln"); if (!r || busy()) return;
+  cursor = +r.dataset.i; renderProgram();
+});
+progList.addEventListener("dblclick", (e) => {
+  const r = e.target.closest(".ln"); if (!r || busy()) return;
+  const i = +r.dataset.i; if (i >= prog().lines.length) return;
+  const s = prompt(`${i + 1}行目を書き換え`, prog().lines[i]);
+  if (s === null) return;
+  const ins = PG.parseLine(s);
+  if (ins.type === "error") { setStatus(`書き換えできません: ${ins.msg}`, "err"); return; }
+  prog().lines[i] = PG.format(ins); removeUnusedPositions(); save(); renderProgram();
+});
+
+// 教示設定
+let mtype = "J";
+$("mtypeSel").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  mtype = b.dataset.m;
+  $("mtypeSel").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  $("spdIn").value = mtype === "J" ? 100 : 500;
+  $("spdUnit").textContent = mtype === "J" ? "%" : "mm/sec";
+});
+function motionFromSettings(p) {
+  const speed = Math.max(1, Math.min(mtype === "J" ? 100 : PG.LMAX, parseFloat($("spdIn").value) || 1));
+  const t = $("termSel").value, off = $("offSel").value;
+  return PG.format({ type: "motion", mode: mtype, target: "P", p, speed, cnt: t === "FINE" ? null : parseInt(t, 10),
+    offset: off || null, offPR: Math.max(1, parseInt($("offPR").value, 10) || 1) });
+}
+function insertAfterCursor(lines) {
+  const L = prog().lines;
+  const at = cursor >= L.length ? L.length : cursor + 1;
+  L.splice(at, 0, ...lines);
+  cursor = at + lines.length - 1;
+  save(); renderProgram();
+}
+function nextP() { const ks = Object.keys(prog().pos).map(Number); return ks.length ? Math.max(...ks) + 1 : 1; }
+function cursorMotion() { const ins = PG.parseLine(prog().lines[cursor] ?? ""); return ins.type === "motion" ? ins : null; }
+function guard() { if (busy()) { setStatus("プログラム実行中は編集できません", "warn"); return true; } return false; }
+const teachRec = () => ({ q: q.slice(), uf: state.active.uf, ut: state.active.ut });
+
+$("pointBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const n = nextP();
+  prog().pos[n] = teachRec();
+  insertAfterCursor([motionFromSettings(n)]);
+  setStatus(`P[${n}] を教示しました（UF${state.active.uf} / UT${state.active.ut} / ${K.config(q)}）`, "ok");
+});
+$("touchBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const ins = cursorMotion();
+  if (!ins || ins.target !== "P") { setStatus("P[ ] の動作命令の行を選んでください", "warn"); return; }
+  prog().pos[ins.p] = teachRec(); save(); renderProgram();
+  setStatus(`P[${ins.p}] を今の位置に修正しました${ins.offset ? "（Offset 前の基準位置として記録）" : ""}`, "ok");
+});
+$("gotoBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const ins = cursorMotion();
+  if (!ins || ins.target !== "P" || !prog().pos[ins.p]) { setStatus("教示済みの P[ ] の行を選んでください", "warn"); return; }
+  startMove(prog().pos[ins.p].q, `P[${ins.p}] へ移動中（Offset は含みません）`);
+});
+$("applyBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const ins = cursorMotion();
+  if (!ins || ins.target !== "P") { setStatus("P[ ] の動作命令の行を選んでください", "warn"); return; }
+  prog().lines[cursor] = motionFromSettings(ins.p); save(); renderProgram();
+});
+$("insBtn").addEventListener("click", () => {
+  if (guard()) return;
+  const sel = $("insSel"), v = sel.value;
+  if (v === "close") insertAfterCursor(["RO[2]=OFF", "RO[1]=ON", "WAIT RI[1]=ON"]);
+  else if (v === "open") insertAfterCursor(["RO[1]=OFF", "RO[2]=ON", "WAIT RI[2]=ON"]);
+  else if (v === "comment") { const t = prompt("コメントを入力", ""); if (t !== null) insertAfterCursor(["!" + t]); }
+  else if (v === "call") {
+    const names = Object.keys(state.programs).filter((n) => n !== viewName).sort();
+    const t = prompt(`呼び出すプログラム名\n（あるもの: ${names.join(", ") || "なし"}）`, names[0] || "");
+    if (t !== null && t.trim()) insertAfterCursor(["CALL " + t.trim().toUpperCase()]);
+  } else insertAfterCursor([sel.options[sel.selectedIndex].text]);
+  setStatus("追加しました。番号などはダブルクリックで書き換えられます", "ok");
+});
+function removeUnusedPositions() {
+  const P = prog();
+  const used = new Set(P.lines.map(PG.parseLine).filter((x) => x.type === "motion" && x.target === "P").map((x) => x.p));
+  for (const k of Object.keys(P.pos)) if (!used.has(+k)) delete P.pos[k];
+}
+$("delBtn").addEventListener("click", () => {
+  if (guard() || cursor >= prog().lines.length) return;
+  prog().lines.splice(cursor, 1);
+  removeUnusedPositions();
+  cursor = Math.min(cursor, prog().lines.length);
+  save(); renderProgram();
+});
+function moveLine(d) {
+  if (guard()) return;
+  const L = prog().lines, j = cursor + d;
+  if (cursor >= L.length || j < 0 || j >= L.length) return;
+  [L[cursor], L[j]] = [L[j], L[cursor]];
+  cursor = j; save(); renderProgram();
+}
+$("upBtn").addEventListener("click", () => moveLine(-1));
+$("downBtn").addEventListener("click", () => moveLine(1));
+$("sampleBtn").addEventListener("click", () => {
+  if (guard() || !confirm("SAMPLE / PICK / PLACE をサンプルの内容で作り直しますか？（他のプログラムはそのまま）")) return;
+  Object.assign(state.programs, samplePrograms());
+  viewName = state.current = "SAMPLE"; cursor = 0; save(); fillProgSel(); renderProgram();
+});
+$("clearBtn").addEventListener("click", () => {
+  if (guard() || !confirm(`${viewName} の命令と教示位置をすべて消しますか？`)) return;
+  state.programs[viewName] = { lines: [], pos: {} }; cursor = 0; save(); renderProgram();
+});
+
+// テキスト編集
+$("textBtn").addEventListener("click", () => {
+  if (guard()) return;
+  $("progText").value = prog().lines.join("\n");
+  progList.style.display = "none"; $("textEdit").style.display = "";
+  $("editSec").style.opacity = .5;
+});
+function closeText() { progList.style.display = ""; $("textEdit").style.display = "none"; $("editSec").style.opacity = 1; }
+$("textCancel").addEventListener("click", closeText);
+$("textApply").addEventListener("click", () => {
+  const lines = $("progText").value.replace(/\r/g, "").split("\n");
+  while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+  const parsed = lines.map(PG.parseLine);
+  const bad = parsed.findIndex((x) => x.type === "error");
+  if (bad >= 0) { setStatus(`${bad + 1}行目: ${parsed[bad].msg}`, "err"); return; }
+  prog().lines = parsed.map((x) => PG.format(x));
+  const missing = [...new Set(parsed.filter((x) => x.type === "motion" && x.target === "P" && !prog().pos[x.p]).map((x) => x.p))];
+  removeUnusedPositions();
+  cursor = Math.min(cursor, prog().lines.length);
+  save(); closeText(); renderProgram();
+  setStatus(missing.length ? `反映しました。未教示の位置: ${missing.map((n) => `P[${n}]`).join(", ")}（行を選んで「位置修正」で記録）` : "反映しました", missing.length ? "warn" : "ok");
+});
+
+// ---------- 実行 ----------
+let runRoot = viewName;
+const exec = new PG.Executor({
+  getQ: () => q.slice(),
+  setQ: (v) => { q = v; },
+  getOvr: () => ovr.value / 100,
+  getProgram: (n) => state.programs[n],
+  getR, setR: (n, v) => { state.regs.R[n] = v; regsDirty = true; },
+  getPR, setPR: (i, j, v) => { const a = getPR(i); a[j - 1] = v; state.regs.PR[i] = a; regsDirty = true; },
+  getIO: (k, n) => !!IO[k][n],
+  setOut, pulse,
+  getUF: (n) => ufPose(n), getUT: (n) => utArr(n),
+  getFrameNum: (k) => (k === "UF" ? state.active.uf : state.active.ut),
+  setFrameNum,
+  getTimeout: () => Math.max(0.1, parseFloat($("toIn").value) || 10),
+  onWait: (msg) => {
+    $("runState").textContent = msg || (exec.step ? "ステップ実行中" : "実行中…");
+    setStatus(msg ? `${msg}（${viewName} ${execLine + 1}行目）` : "実行中", msg ? "warn" : "");
+  },
+  onLine: (name, i) => { showProgram(name); execLine = i; cursor = i; renderProgram(); },
+  onHalt: (msg, level) => { execLine = -1; renderProgram(); setStatus(msg, level || "warn"); setRunUi(); save(); },
+  onEnd: (time) => {
+    execLine = -1; save();
+    $("runState").textContent = `サイクルタイム ${time.toFixed(2)} 秒`;
+    setStatus(`${runRoot} 終了（サイクルタイム ${time.toFixed(2)} 秒）`, "ok");
+    showProgram(runRoot);
+    if ($("loopChk").checked) { cursor = 0; exec.start(runRoot, 0, false); setRunUi(); return; }
+    cursor = prog().lines.length; renderProgram(); setRunUi();
+  },
+});
+function setRunUi() {
+  const r = exec.running;
+  ["stepBtn", "topBtn", "runBtn", "progSel", "newProgBtn", "renProgBtn", "delProgBtn", "ufSel", "utSel"].forEach((id) => ($(id).disabled = r));
+  document.querySelectorAll("#editSec button, #editSec select, #editSec input").forEach((x) => (x.disabled = r));
+  if (r) $("runState").textContent = exec.step ? "ステップ実行中" : "実行中…";
+  else if (!/サイクル/.test($("runState").textContent)) $("runState").textContent = "停止中";
+}
+function run(step) {
+  if (exec.running) return;
+  stopJog(); motion = null;
+  if (!prog().lines.length) { setStatus("プログラムが空です", "warn"); return; }
+  const from = cursor >= prog().lines.length ? 0 : cursor;
+  runRoot = viewName;
+  if (!step) resetMon();
+  $("runState").textContent = "";
+  if (exec.start(viewName, from, step)) setStatus(step ? `${viewName} ${from + 1}行目をステップ実行` : `${viewName} ${from + 1}行目から実行中`, "");
+  setRunUi();
+}
+$("runBtn").addEventListener("click", () => run(false));
+$("stepBtn").addEventListener("click", () => run(true));
+$("stopBtn").addEventListener("click", () => {
+  if (exec.running) exec.halt("停止しました（▶実行でカーソル行から再開）");
+  stopJog(); motion = null;
+});
+$("topBtn").addEventListener("click", () => { cursor = 0; $("runState").textContent = "停止中"; renderProgram(); });
+
+fillProgSel();
+renderProgram();
+setRunUi();
+setHand(false);
+
+// =============================================================
+//  PLC・コンベア タブ
+// =============================================================
+$("ioM").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<span class="lb" id="M${n}"><i></i>M${n}</span>`).join("");
+function syncPlcUi() {
+  $("plcText").value = state.plc.text;
+  $("plcRun").checked = state.plc.run;
+  $("convSpd").value = state.conv.speed;
+  $("convFeed").checked = state.conv.feed;
+  $("convInt").value = state.conv.interval;
+  document.querySelectorAll("[data-down]").forEach((el) => (el.checked = !!state.conv.downstream[el.dataset.down]));
+  $("convRed").value = state.conv.redPct;
+  $("convManual").disabled = state.plc.run;
+  $("plcMsg").textContent = state.plc.run ? `${plcRules.length} ルールで運転中` : "停止中";
+}
+$("plcApply").addEventListener("click", () => {
+  const errs = loadPLC($("plcText").value);
+  if (errs.length) { setStatus(`PLC ${errs[0].line}行目: ${errs[0].msg}`, "err"); $("plcMsg").textContent = `エラー ${errs.length}件`; return; }
+  state.plc.text = $("plcText").value; save(); syncPlcUi();
+  setStatus(`PLC ロジックを反映しました（${plcRules.length} ルール）`, "ok");
+});
+$("plcReset").addEventListener("click", () => {
+  if (!confirm("PLC ロジックを初期の内容に戻しますか？")) return;
+  state.plc.text = DEFAULT_PLC_ALL; loadPLC(DEFAULT_PLC_ALL); save(); syncPlcUi();
+});
+$("plcRun").addEventListener("change", () => {
+  state.plc.run = $("plcRun").checked;
+  if (!state.plc.run) for (const n of CONV_NS) convRun[n] = convManual;
+  save(); syncPlcUi();
+});
+$("convSpd").addEventListener("change", () => { state.conv.speed = Math.max(10, Math.min(1000, parseFloat($("convSpd").value) || 250)); save(); syncPlcUi(); });
+$("convFeed").addEventListener("change", () => { state.conv.feed = $("convFeed").checked; save(); });
+document.querySelectorAll("[data-down]").forEach((el) => el.addEventListener("change", () => {
+  const n = el.dataset.down;
+  state.conv.downstream[n] = el.checked; save();
+  setStatus(el.checked ? `出口コンベア${n}: 下流が受け取ります（先端から搬出）` : `出口コンベア${n}: 下流停止。ワークが溜まります`, el.checked ? "ok" : "warn");
+}));
+$("convRed").addEventListener("change", () => { state.conv.redPct = Math.max(0, Math.min(100, parseFloat($("convRed").value) || 0)); save(); syncPlcUi(); });
+$("convInt").addEventListener("change", () => { state.conv.interval = Math.max(0.5, parseFloat($("convInt").value) || 3); save(); syncPlcUi(); });
+$("convManual").addEventListener("click", () => {
+  convManual = !convManual; $("convManual").textContent = `手動運転 ${convManual ? "ON" : "OFF"}`;
+});
+$("convClear").addEventListener("click", () => { clearConveyorWorks(); setStatus("コンベア上のワークを片付けました", "ok"); });
+syncPlcUi();
+
+// =============================================================
+//  稼働モニター（▶実行で 0 に戻る）
+// =============================================================
+const mon = { t: 0, blue: 0, red: 0, first: null, last: null, prev: null, cats: {}, base: { 2: 0, 3: 0 } };
+function resetMon() {
+  Object.assign(mon, { t: 0, blue: 0, red: 0, first: null, last: null, prev: null, cats: {} });
+  mon.base = { 2: shipped[2], 3: shipped[3] };
+}
+// ロボットがワークを離した = 1 個処理
+function monPlaced(w) {
+  if (!exec.running) return;
+  if (w.red) mon.red++; else mon.blue++;
+  if (mon.last !== null) mon.prev = mon.t - mon.last;
+  if (mon.first === null) mon.first = mon.t;
+  mon.last = mon.t;
+}
+// 実行中の命令から、ロボットの時間を分類して積算
+function monTick(dt) {
+  if (!exec.running) return;
+  mon.t += dt;
+  let k;
+  if (exec.waitC) {
+    const tx = exec.waitC.ins.text.replace(/\s+/g, "");
+    k = /^RI\[/i.test(tx) ? "WAIT RI（ハンド確認）" : "WAIT " + tx;
+  } else if (exec.waitT > 0) k = "WAIT 時間待ち";
+  else if (exec.cur) k = "動作中";
+  else k = "その他";
+  mon.cats[k] = (mon.cats[k] || 0) + dt;
+}
+const MON_COLORS = ["#f2c200", "#ff9f43", "#7fc8ff", "#c38bff", "#ff5d5d", "#9aa4b1", "#e6e6e6"];
+let monT = 1;
+function renderMon(dt) {
+  const el = $("monitor");
+  if (!$("monChk").checked) { el.style.display = "none"; return; }
+  el.style.display = "";
+  monT += dt; if (monT < 0.25) return; monT = 0;            // 1 秒に 4 回だけ書き換え
+  const n = mon.blue + mon.red;
+  const mm = Math.floor(mon.t / 60), ss = Math.floor(mon.t % 60);
+  const thr = mon.t > 0 ? (n / mon.t) * 60 : 0;
+  const avg = n >= 2 ? (mon.last - mon.first) / (n - 1) : null;
+  const cats = Object.entries(mon.cats).sort((a, b) => (a[0] === "動作中" ? -1 : b[0] === "動作中" ? 1 : b[1] - a[1]));
+  const total = cats.reduce((s, c) => s + c[1], 0) || 1;
+  let ci = 0;
+  const col = (name) => (name === "動作中" ? "#3ccf7a" : MON_COLORS[ci++ % MON_COLORS.length]);
+  const rows = cats.map(([name, sec]) => ({ name, pct: (100 * sec) / total, c: col(name) }));
+  const kv = (k, v) => `<div class="kv"><span>${k}</span><span class="mono">${v}</span></div>`;
+  el.innerHTML =
+    `<h3>稼働モニター ${exec.running ? "" : '<span class="small" style="margin-left:6px">停止中</span>'}<button id="monReset">リセット</button></h3>` +
+    kv("運転時間", `${mm}:${String(ss).padStart(2, "0")}`) +
+    kv("処理数", `${n} 個（青 ${mon.blue} / 赤 ${mon.red}）`) +
+    kv("処理能力", `${thr.toFixed(1)} 個/分`) +
+    kv("平均サイクル", avg === null ? "—" : `${avg.toFixed(1)} 秒/個（直前 ${mon.prev.toFixed(1)}）`) +
+    `<div class="sep"></div>` +
+    kv("入口に溜まり", `${beltWorks(1).length} 個`) +
+    kv("搬出 出口2 青", `${shipped[2] - mon.base[2]} 個`) +
+    kv("搬出 出口3 赤", `${shipped[3] - mon.base[3]} 個`) +
+    `<div class="sep"></div><div style="color:var(--muted)">ロボットの時間の内訳</div>` +
+    `<div class="bar">${rows.map((r) => `<div style="width:${r.pct}%;background:${r.c}"></div>`).join("")}</div>` +
+    (rows.length ? rows.map((r) => `<div class="cat"><i style="background:${r.c}"></i>${escapeHtml(r.name)}<b>${r.pct.toFixed(0)}%</b></div>`).join("")
+      : `<div class="small">▶実行すると集計します</div>`);
+}
+$("monitor").addEventListener("click", (e) => { if (e.target.id === "monReset") { resetMon(); monT = 1; } });
+
+// =============================================================
+//  セル・ファイル タブ
+// =============================================================
+$("colShow").addEventListener("change", () => capMeshes.forEach((m) => (m.visible = $("colShow").checked)));
+reachGroup.userData.section.visible = false;
+$("reachChk").addEventListener("change", () => { reachGroup.visible = reachGroup.userData.section.visible = $("reachChk").checked; });
+
+function renderModelList() {
+  $("modelList").innerHTML = models.map((m, i) => `
+    <div class="model" data-mi="${i}">
+      <div class="row"><b class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(m.name)}</b>
+        <label class="small"><input type="checkbox" data-mf="collide" ${m.collide ? "checked" : ""}> 干渉対象</label>
+        <button data-mdel="${i}">削除</button></div>
+      <div class="xyz"><span class="hd">X</span><span class="hd">Y</span><span class="hd">Z</span><span class="hd">Rz</span>
+        ${[0, 1, 2].map((j) => `<input type="number" step="10" data-mf="p${j}" value="${num(m.pos[j])}">`).join("")}
+        <input type="number" step="15" data-mf="rz" value="${num(m.rz)}"></div>
+      <div class="small">大きさ ${["x", "y", "z"].map((a) => fmt(m.mesh.geometry.boundingBox.max[a] - m.mesh.geometry.boundingBox.min[a])).join(" × ")} mm</div>
+    </div>`).join("");
+}
+$("modelList").addEventListener("change", (e) => {
+  const box = e.target.closest("[data-mi]"); if (!box) return;
+  const m = models[+box.dataset.mi], f = e.target.dataset.mf;
+  if (f === "collide") m.collide = e.target.checked;
+  else if (f === "rz") m.rz = parseFloat(e.target.value) || 0;
+  else if (f && f[0] === "p") m.pos[+f[1]] = parseFloat(e.target.value) || 0;
+  placeModel(m); saveModels();
+});
+$("modelList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mdel]"); if (!b) return;
+  const m = models[+b.dataset.mdel];
+  if (!confirm(`${m.name} を削除しますか？`)) return;
+  scene.remove(m.mesh); models.splice(+b.dataset.mdel, 1); saveModels(); renderModelList();
+});
+$("stlBtn").addEventListener("click", () => $("stlFile").click());
+$("stlFile").addEventListener("change", async () => {
+  const f = $("stlFile").files[0]; $("stlFile").value = ""; if (!f) return;
+  try {
+    const rec = { name: f.name.replace(/\.stl$/i, ""), b64: b64FromBuf(await f.arrayBuffer()), scale: +$("stlUnit").value, pos: [950, 0, TABLE_TOP], rz: 0, collide: true };
+    const m = addModel(rec);
+    renderModelList();
+    const ok = saveModels();
+    const bb = m.mesh.geometry.boundingBox;
+    setStatus(`${rec.name} を読み込みました（${fmt(bb.max.x - bb.min.x)}×${fmt(bb.max.y - bb.min.y)}×${fmt(bb.max.z - bb.min.z)} mm）` +
+      (ok ? "" : "。大きいため自動保存できません。プロジェクトをファイルに保存してください"), ok ? "ok" : "warn");
+  } catch (err) { setStatus("STL を読み込めませんでした: " + err.message, "err"); }
+});
+renderModelList();
+
+// ファイルのダウンロード / 読み込み
+function download(name, text, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+async function readText(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (e) { return new TextDecoder("shift_jis").decode(buf); } // 日本語コメント入りの LS 用
+}
+const stamp = () => { const d = new Date(), p = (v) => String(v).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`; };
+
+$("projSave").addEventListener("click", () => {
+  download(`robosim_${stamp()}.json`, JSON.stringify({ app: "robosim", version: 1, state, models: modelRecs() }), "application/json");
+  setStatus("プロジェクトを保存しました（ダウンロードフォルダ）", "ok");
+});
+$("projLoad").addEventListener("click", () => { if (!guard()) $("projFile").click(); });
+$("projFile").addEventListener("change", async () => {
+  const f = $("projFile").files[0]; $("projFile").value = ""; if (!f) return;
+  try {
+    const data = JSON.parse(await readText(f));
+    const s = normalizeState(data && data.state);
+    if (!s) throw new Error("このシミュレータのプロジェクトファイルではありません");
+    for (const k of Object.keys(state)) delete state[k];
+    Object.assign(state, s);
+    clearModels();
+    for (const r of data.models || []) addModel(r);
+    viewName = state.current; cursor = 0;
+    loadPLC(state.plc.text);
+    save(); saveModels(); fillProgSel(); renderProgram(); syncFrameSelects(); renderModelList(); syncPlcUi(); regsDirty = true;
+    setStatus(`${f.name} を開きました`, "ok");
+  } catch (err) { setStatus("開けませんでした: " + err.message, "err"); }
+});
+const lsFrames = { ufPose, utArr };
+$("lsSave").addEventListener("click", () => {
+  download(`${viewName}.LS`, RobotLS.exportLS(viewName, prog(), lsFrames), "text/plain");
+  setStatus(`${viewName}.LS を書き出しました（ダウンロードフォルダ）`, "ok");
+});
+$("lsLoad").addEventListener("click", () => { if (!guard()) $("lsFile").click(); });
+$("lsFile").addEventListener("change", async () => {
+  const f = $("lsFile").files[0]; $("lsFile").value = ""; if (!f) return;
+  try {
+    const r = RobotLS.importLS(await readText(f), lsFrames);
+    let name = r.name;
+    if (state.programs[name] && !confirm(`${name} はすでにあります。上書きしますか？`)) {
+      name = askName("取り込むプログラムの名前", name + "_2"); if (!name) return;
+    }
+    state.programs[name] = { lines: r.lines, pos: r.pos };
+    viewName = state.current = name; cursor = 0;
+    save(); fillProgSel(); renderProgram();
+    $("lsNotes").textContent = r.notes.length ? "取り込みメモ:\n" + r.notes.join("\n") : "すべての行をそのまま取り込みました。";
+    setStatus(`${name} を取り込みました（${r.lines.length}行、位置 ${Object.keys(r.pos).length}点${r.notes.length ? "、メモ " + r.notes.length + "件" : ""}）`, r.notes.length ? "warn" : "ok");
+  } catch (err) { setStatus("LS を読み込めませんでした: " + err.message, "err"); }
+});
+
+// =============================================================
+//  メインループ
+// =============================================================
+function resize() {
+  const w = view.clientWidth, h = view.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(view);
+resize();
+
+function simStep(dt) {
+  const qPrev = q.slice();
+  plcScan(dt);
+  if (exec.running) { exec.update(dt); monTick(dt); }
+  else if (jog) doJog(dt);
+  else if (motion) stepMotion(dt);
+  for (const p of pulses) { p.t -= dt; if (p.t <= 0) setOut(p.kind, p.idx, false); }
+  pulses = pulses.filter((p) => p.t > 0);
+  applyJoints(q);
+  robot.updateMatrixWorld(true);
+  updateHand(dt);
+  toolMount.updateMatrixWorld(true); // 指の新しい位置を判定に反映
+  if ($("colChk").checked) {
+    const c = checkCollision();
+    // めり込みが深くなる動きだけを止める（離れる方向へは動かせる）
+    if (c.pen > COL_TOL && c.pen > lastPen + 0.01) {
+      q = qPrev; applyJoints(q); robot.updateMatrixWorld(true);
+      hitMark.position.copy(c.point); hitMark.visible = true; hitT = 3;
+      const msg = `干渉: ${c.link} が ${c.obs} にぶつかります`;
+      if (exec.running) {
+        const at = exec.cur || { fr: exec.fr, line: exec.fr.pc };
+        exec.alarm(msg, at.fr, at.line);
+      } else { stopJog(); motion = null; setStatus(msg + "（離れる方向へは動かせます）", "err"); }
+      lastPen = checkCollision().pen;
+    } else lastPen = c.pen;
+  } else lastPen = -Infinity;
+  if (hitT > 0) { hitT -= dt; if (hitT <= 0) hitMark.visible = false; }
+  updateWorks(dt);
+  updateConveyor(dt);
+}
+let last = performance.now();
+function tick(now) {
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; // 最初のフレームで負にならないように
+  simStep(dt);
+  updateDisplay();
+  renderIO();
+  if (regsDirty) renderRegs();
+  renderMon(dt);
+  if (exec.running && !exec.waitC) $("runState").textContent = `${exec.step ? "ステップ実行中" : "実行中"}  ${exec.time.toFixed(1)} 秒`;
+  controls.update();
+  renderer.render(scene, camera);
+  requestAnimationFrame(tick);
+}
+
+// 表示モデルと運動学が一致しているか確認（ハンド指先 = UT1）
+applyJoints([20, 30, 10, 40, -60, 50]);
+scene.updateMatrixWorld(true);
+const wp = new THREE.Vector3(); gripObj.getWorldPosition(wp);
+const fp = K.fk([20, 30, 10, 40, -60, 50], HAND_TOOL).tcp.p;
+$("selftest").textContent += ` / 表示一致誤差 ${Math.hypot(wp.x - fp[0], wp.y - fp[1], wp.z - fp[2]).toExponential(1)} mm`;
+
+// テスト用の入口（通常の操作では使いません）
+window.__sim = { exec, get q() { return q; }, set q(v) { q = v; }, state, simStep, run, IO, get works() { return works; },
+  checkCollision, addModel, b64FromBuf, fingers, CAPS, obstacleList, SEN, Mrel, convRun, loadPLC, shipped, renderMon, mon, get models() { return models; }, lsFrames, get jog() { return jog; }, set jog(v) { jog = v; },
+  setFrame: (f) => { frame = f; },
+  get held() { return heldW; }, get doneCount() { return doneCount; }, get cursor() { return cursor; }, get viewName() { return viewName; },
+  showProgram: (n) => { showProgram(n); renderProgram(); } };
+
+setStatus("準備完了。左の ▶実行 でサンプル（ワーク3個並べ）が動きます", "ok");
+requestAnimationFrame(tick);
+</script>
+<!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0dfe81b4d3fd4384960cbb2185b3362d"}'></script><!-- End Cloudflare Web Analytics -->
+</body>
+</html>
