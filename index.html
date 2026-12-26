@@ -125,8 +125,8 @@
   .sg.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
   .sg .id { width: 42px; font-family: Consolas, monospace; }
   .sg .to { margin-left: auto; padding-right: 8px; font-size: 10px; color: var(--muted); }
-  #sigCv { flex: 1; min-width: 0; width: 0; height: 198px; display: block; }
-  #sigInfo { padding: 3px 10px 7px; min-height: 46px; line-height: 1.5; color: #c4ccd6; }
+  #sigCv { flex: 1; min-width: 0; width: 0; height: 144px; display: block; }
+  #sigInfo { padding: 3px 10px 7px; min-height: 28px; line-height: 1.5; color: #c4ccd6; }
   #ioDI, #ioDO { grid-template-columns: repeat(2, 1fr); }
   #ioDI .lb, #ioDO .lb { justify-content: flex-start; padding-left: 8px; font-size: 11px; white-space: nowrap; }
 
@@ -272,8 +272,8 @@
     <div id="monitor"></div>
   </div>
   <div id="sig">
-    <div id="sigHead"><b>信号のタイムチャート</b>
-      <span class="key"><i style="background:#ff9a4d"></i>ロボットが出す</span><span class="key"><i style="background:#3ccf7a"></i>PLC が出す</span><span class="key"><i style="background:#7fc8ff"></i>センサー</span>
+    <div id="sigHead"><b>ロボットの信号（DI / DO）</b>
+      <span class="key"><i style="background:#3ccf7a"></i>DI：ロボットが受け取る</span><span class="key"><i style="background:#ff9a4d"></i>DO：ロボットが出す</span>
       <button id="sigHold">一時停止</button><button id="sigFold">閉じる</button></div>
     <div id="sigBody"><div id="sigRows"></div><canvas id="sigCv"></canvas></div>
     <div id="sigInfo"></div>
@@ -371,7 +371,7 @@
         <div class="io" id="ioDI"></div>
         <div class="io-h">DO 外部出力（ロボット → PLC。クリックで強制出力）</div>
         <div class="io" id="ioDO"></div>
-        <div class="small">流れ: DO1 運転指令 → コンベアが動く → 端のセンサー SEN1 が ON → 0.5 秒後に DI1 ワーク到着 → ロボットが取りに行く（その間 DO3 取り出し中 でコンベアは止まる）。<br>用途の名前と流れは、サンプルと初期の PLC ロジックでの使い方です。PLC のルールを書き換えた信号は番号だけになります。</div>
+        <div class="small">流れ: DO1 運転指令 → コンベアがワークを運ぶ → DI1 ワーク到着 → ロボットが取りに行く（その間 DO3 取り出し中 でコンベアは止まる）。<br>用途の名前と流れは、サンプルと初期の PLC ロジックでの使い方です。PLC のルールを書き換えた信号は番号だけになります。</div>
       </section>
       <section>
         <h2>ワーク</h2>
@@ -1879,21 +1879,18 @@ setHand(false);
 // =============================================================
 //  信号のタイムチャート（用途・向き・ON/OFF のタイミング）
 // =============================================================
-const SIG_COL = { r: "#ff9a4d", p: "#3ccf7a", s: "#7fc8ff" };
+const SIG_COL = { r: "#ff9a4d", p: "#3ccf7a" };
 const SIGS = [
   { k: "DO", n: 1, by: "r", name: "運転指令", to: "ロボット→PLC", desc: "ロボットが「コンベアを動かして」と頼む信号。プログラムの DO[1]=ON で出す" },
-  { k: "CONV", n: 1, by: "p", name: "入口コンベア", to: "PLC→コンベア", desc: "ワークを運ぶ入口コンベアの運転" },
-  { k: "SEN", n: 1, by: "s", name: "端にワーク", to: "センサー→PLC", desc: "入口コンベアの端までワークが来ると ON" },
   { k: "DI", n: 1, by: "p", name: "ワーク到着", to: "PLC→ロボット", desc: "取りに来てよい、の合図。ロボットは WAIT DI[1]=ON で待つ" },
   { k: "DI", n: 3, by: "p", name: "赤ワーク", to: "PLC→ロボット", desc: "端のワークが赤（NG）なら ON。SORT プログラムが置き先を決めるのに使う" },
   { k: "DO", n: 3, by: "r", name: "取り出し中", to: "ロボット→PLC", desc: "取り出しの間 ON。PLC は入口コンベアを止めて、次のワークがぶつからないようにする" },
-  { k: "RO", n: 1, by: "r", name: "ハンド閉", to: "ロボット→ハンド", desc: "ハンドを閉じてワークをつかむ出力" },
   { k: "DI", n: 2, by: "p", name: "載せてよい（青）", to: "PLC→ロボット", desc: "青の出口コンベアの載せ位置が空いている、の合図" },
   { k: "DI", n: 4, by: "p", name: "載せてよい（赤）", to: "PLC→ロボット", desc: "赤の出口コンベアの載せ位置が空いている、の合図" },
   { k: "DO", n: 2, by: "r", name: "1個完了", to: "ロボット→PLC", desc: "1 個置き終わるたびに短く ON にする合図（SAMPLE プログラムが出す。コンベアの動きには使っていない）" },
 ];
 const SIG_SEC = 20, SIG_H = 18;
-let sigT = 0, sigHold = false, sigSel = 3, sigHoldT = 0;
+let sigT = 0, sigHold = false, sigSel = 1, sigHoldT = 0;
 const sigHist = SIGS.map(() => []);        // [時刻, ON/OFF] の変化だけを残す
 const ruleOf = (text, k, n) => {            // PLC のルールのうち、その出力を決めている最後の行
   let hit = "";
@@ -1909,9 +1906,9 @@ const sigName = (g) => (g.k === "DI" && !sameRule(g.k, g.n) ? "（変更した�
 $("sigRows").innerHTML = SIGS.map((g, i) => `<div class="sg" data-i="${i}"><i></i><span class="id" style="color:${SIG_COL[g.by]}">${g.k}${g.n}</span><span class="nm"></span><span class="to">${g.to}</span></div>`).join("");
 const sigEls = [...$("sigRows").children];
 function sigInfo(extra = "") {
-  const g = SIGS[sigSel], rule = g.k === "DI" || g.k === "CONV" ? ruleOf(state.plc.text, g.k, g.n) : "";
-  const desc = g.k === "DI" && !sameRule(g.k, g.n) ? "PLC のルールを書き換えた信号" : g.desc;
-  $("sigInfo").innerHTML = `<b style="color:${SIG_COL[g.by]}">${g.k}${g.n} ${escapeHtml(sigName(g))}</b>：${desc}${extra ? `　<b>${extra}</b>` : ""}${rule ? `<br>PLC のルール: <span class="mono">${escapeHtml(rule)}</span>` : ""}`;
+  const g = SIGS[sigSel];
+  const desc = g.k === "DI" && !sameRule(g.k, g.n) ? "「PLC・コンベア」画面でルールを書き換えた信号" : g.desc;
+  $("sigInfo").innerHTML = `<b style="color:${SIG_COL[g.by]}">${g.k}${g.n} ${escapeHtml(sigName(g))}</b>：${desc}${extra ? `　<b>${extra}</b>` : ""}`;
   sigEls.forEach((el, i) => el.classList.toggle("sel", i === sigSel));
 }
 function refreshSigNames() {
