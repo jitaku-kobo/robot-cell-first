@@ -139,6 +139,7 @@
     #center #view { height: 60vh; flex: none; }
     #panel, #tp { width: 100%; }
     #tp { order: 3; }
+    #status { top: 36px; bottom: auto; right: 12px; max-width: none; width: fit-content; font-size: 12px; padding: 6px 10px; } /* 上に横長で出す（下はモニター） */
   }
 </style>
 <script type="importmap">
@@ -2270,7 +2271,7 @@ window.__sim = { exec, get q() { return q; }, set q(v) { q = v; }, state, simSte
   get held() { return heldW; }, get doneCount() { return doneCount; }, get cursor() { return cursor; }, get viewName() { return viewName; },
   showProgram: (n) => { showProgram(n); renderProgram(); } };
 
-setStatus("準備完了。左の ▶実行 でサンプル（ワーク3個並べ）が動きます", "ok");
+setStatus(`準備完了。${window.innerWidth <= 1150 ? "下" : "左"}の ▶実行 でサンプル（ワーク3個並べ）が動きます`, "ok");
 requestAnimationFrame(tick);
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0dfe81b4d3fd4384960cbb2185b3362d"}'></script><!-- End Cloudflare Web Analytics -->
