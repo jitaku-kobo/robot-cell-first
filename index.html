@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ロボットシミュレータ（初代）｜自宅工房</title>
-<meta name="description" content="ブラウザで動く 6 軸ロボットのシミュレータ（初代）。教示・プログラム・コンベアとの連動を試せます。パソコン向け。">
+<title>ロボットシミュレータ（コンベア連携）｜自宅工房</title>
+<meta name="description" content="ブラウザで動く 6 軸ロボットのシミュレータ。教示・プログラム・コンベアや PLC の信号との連携を試せます。パソコン向け。">
 <style>
   :root {
     --bg: #e3e8ed; --panel: #1f2329; --panel2: #2a2f37; --line: #3a414c;
@@ -105,9 +105,36 @@
   #stopBtn { background: #7a2f2f; border-color: #9a3d3d; }
   #posInfo { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); white-space: pre; line-height: 1.5; margin-top: 6px; }
 
+  /* 信号のタイムチャート */
+  #center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  #center #view { flex: 1; min-height: 0; }
+  #sig { flex: none; background: #14181d; color: var(--text); border-top: 1px solid #000; font-size: 12px; }
+  #sigHead { display: flex; align-items: center; gap: 10px; padding: 5px 10px; flex-wrap: wrap; }
+  #sigHead b { color: var(--accent); }
+  #sigHead .key { font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  #sigHead .key i { width: 12px; height: 4px; border-radius: 2px; }
+  #sigHead button { padding: 2px 10px; font-size: 11px; }
+  #sigHold { margin-left: auto; }
+  #sigBody { display: flex; padding: 0 10px; }
+  #sig.closed #sigBody, #sig.closed #sigInfo, #sig.closed #sigHold, #sig.closed .key { display: none; }
+  #sig.closed #sigFold { margin-left: auto; }
+  #sigRows { flex: none; width: 262px; }
+  .sg { height: 18px; display: flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+  .sg:hover, .sg.sel { background: #232a33; }
+  .sg i { width: 9px; height: 9px; border-radius: 50%; background: #444; flex: none; }
+  .sg.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+  .sg .id { width: 42px; font-family: Consolas, monospace; }
+  .sg .to { margin-left: auto; padding-right: 8px; font-size: 10px; color: var(--muted); }
+  #sigCv { flex: 1; min-width: 0; width: 0; height: 198px; display: block; }
+  #sigInfo { padding: 3px 10px 7px; min-height: 46px; line-height: 1.5; color: #c4ccd6; }
+  #ioDI, #ioDO { grid-template-columns: repeat(2, 1fr); }
+  #ioDI .lb, #ioDO .lb { justify-content: flex-start; padding-left: 8px; font-size: 11px; white-space: nowrap; }
+
   @media (max-width: 1150px) {
+    #center { flex: none; width: 100%; }
+    #sigRows { width: 150px; } .sg .to { display: none; }
     #app { flex-direction: column; height: auto; }
-    #view { height: 60vh; flex: none; }
+    #center #view { height: 60vh; flex: none; }
     #panel, #tp { width: 100%; }
     #tp { order: 3; }
   }
@@ -238,15 +265,24 @@
   </aside>
 
   <!-- ========== 中央: 3D ========== -->
+  <div id="center">
   <div id="view">
     <div id="hint">左ドラッグ: 回転 / 右ドラッグ: 平行移動 / ホイール: ズーム</div>
     <div id="status">準備中…</div>
     <div id="monitor"></div>
   </div>
+  <div id="sig">
+    <div id="sigHead"><b>信号のタイムチャート</b>
+      <span class="key"><i style="background:#ff9a4d"></i>ロボットが出す</span><span class="key"><i style="background:#3ccf7a"></i>PLC が出す</span><span class="key"><i style="background:#7fc8ff"></i>センサー</span>
+      <button id="sigHold">一時停止</button><button id="sigFold">閉じる</button></div>
+    <div id="sigBody"><div id="sigRows"></div><canvas id="sigCv"></canvas></div>
+    <div id="sigInfo"></div>
+  </div>
+  </div>
 
   <!-- ========== 右: 操作パネル ========== -->
   <aside id="panel">
-    <h1>ロボットシミュレータ <span class="small">初代・パソコン向け</span></h1>
+    <h1>ロボットシミュレータ <span class="small">コンベア連携・パソコン向け</span></h1>
     <div class="tabs" id="tabs">
       <button data-t="op" class="on">操作</button>
       <button data-t="io">I/O・ワーク</button>
@@ -331,10 +367,11 @@
         <div class="io" id="ioRI" style="grid-template-columns: repeat(3, 1fr)"></div>
         <div class="io-h">RO ロボット出力（クリックで強制出力）</div>
         <div class="io" id="ioRO"></div>
-        <div class="io-h">DI 外部入力（クリックで ON/OFF ＝ PLC やスイッチの代わり）</div>
+        <div class="io-h">DI 外部入力（PLC → ロボット。クリックで ON/OFF）</div>
         <div class="io" id="ioDI"></div>
-        <div class="io-h">DO 外部出力（クリックで強制出力）</div>
+        <div class="io-h">DO 外部出力（ロボット → PLC。クリックで強制出力）</div>
         <div class="io" id="ioDO"></div>
+        <div class="small">流れ: DO1 運転指令 → コンベアが動く → 端のセンサー SEN1 が ON → 0.5 秒後に DI1 ワーク到着 → ロボットが取りに行く（その間 DO3 取り出し中 でコンベアは止まる）。<br>用途の名前と流れは、サンプルと初期の PLC ロジックでの使い方です。PLC のルールを書き換えた信号は番号だけになります。</div>
       </section>
       <section>
         <h2>ワーク</h2>
@@ -511,9 +548,12 @@ function samplePrograms() {
         "!コンベアの端からワークを取る",
         "!DO[1]=運転指令（PLC がコンベアを動かす）",
         "DO[1]=ON",
+        "DO[3]=OFF",
         "LBL[1:リトライ]",
         "!DI[1]=ワーク到着（PLC が SEN[1] から作る）",
         "WAIT DI[1]=ON",
+        "!DO[3]=取り出し中（ON の間 PLC が入口コンベアを止める）",
+        "DO[3]=ON",
         "J P[1] 100% CNT50",
         "L P[2] 300mm/sec FINE",
         "RO[2]=OFF",
@@ -525,9 +565,11 @@ function samplePrograms() {
         "RO[2]=ON",
         "WAIT RI[2]=ON",
         "L P[1] 500mm/sec FINE",
+        "DO[3]=OFF",
         "JMP LBL[1]",
         "LBL[2:把持OK]",
         "L P[1] 500mm/sec CNT50",
+        "DO[3]=OFF",
       ],
       pos: { 1: samplePos(900, -470, 900), 2: samplePos(900, -470, 730) },
     },
@@ -638,8 +680,8 @@ function samplePrograms() {
 }
 const DEFAULT_PLC = [
   "!--- コンベア ---",
-  "!運転指令 DO[1] が ON で、端にワークが無いとき流す",
-  "CONV[1] = DO[1] AND NOT SEN[1]",
+  "!運転指令 DO[1] が ON で、端にワークが無く、取り出し中 DO[3] でないとき流す",
+  "CONV[1] = DO[1] AND NOT SEN[1] AND NOT DO[3]",
   "!ワーク到着: 端のセンサーが 0.5 秒続けて ON なら DI[1] を ON",
   "DI[1] = SEN[1] DELAY 0.5",
   "!--- 完了ランプ ---",
@@ -669,7 +711,7 @@ function defaultState() {
   UF[1] = [650, -400, 700, 0, 0, 0];
   UT[1] = HAND_TOOL.slice();
   return { programs: samplePrograms(), current: "SAMPLE", regs: { R: {}, PR: {} }, frames: { UF, UT }, active: { uf: 0, ut: 1 }, timeout: 10,
-    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 10 };
+    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 11 };
 }
 function normPos(pos) {
   const out = {};
@@ -703,6 +745,12 @@ function normalizeState(s) {
     for (const n of ["PUT_NG", "SORT"]) if (!s.programs[n]) s.programs[n] = sp[n];
     if (!/CONV\[\s*3\s*\]/i.test(s.plc.text)) s.plc.text = s.plc.text.replace(/\s*$/, "") + "\n" + PLC_SORT;
     s.samplesV = 10;
+  }
+  if (s.samplesV < 11) { // 取り出し中 DO[3] を追加（自分で書き換えた PICK はそのまま）
+    const P = s.programs.PICK, sp = samplePrograms().PICK, strip = (L) => L.filter((x) => !/DO\[3\]/.test(x)).join("\n");
+    if (P && strip(P.lines) === strip(sp.lines)) P.lines = sp.lines;
+    s.plc.text = s.plc.text.replace(/^CONV\[1\] = DO\[1\] AND NOT SEN\[1\]\s*$/m, "CONV[1] = DO[1] AND NOT SEN[1] AND NOT DO[3]");
+    s.samplesV = 11;
   }
   if (!s.programs[s.current]) s.current = Object.keys(s.programs)[0];
   return s;
@@ -1265,7 +1313,7 @@ const ioEls = {};
 for (const kind of Object.keys(IO_DEF)) {
   const el = $("io" + kind);
   const tag = kind === "RI" ? "span" : "button";
-  el.innerHTML = IO_DEF[kind].map(([n, l]) => `<${tag} class="lb" data-n="${n}"><i></i>${kind}${n}${l ? " " + l : ""}</${tag}>`).join("");
+  el.innerHTML = IO_DEF[kind].map(([n, l]) => `<${tag} class="lb" data-n="${n}"><i></i><span class="nm">${kind}${n}${l ? " " + l : ""}</span></${tag}>`).join("");
   el.querySelectorAll(".lb").forEach((x) => (ioEls[kind + x.dataset.n] = x));
   if (kind === "RI") continue;
   el.addEventListener("click", (e) => {
@@ -1828,6 +1876,106 @@ setRunUi();
 setHand(false);
 
 // =============================================================
+//  信号のタイムチャート（用途・向き・ON/OFF のタイミング）
+// =============================================================
+const SIG_COL = { r: "#ff9a4d", p: "#3ccf7a", s: "#7fc8ff" };
+const SIGS = [
+  { k: "DO", n: 1, by: "r", name: "運転指令", to: "ロボット→PLC", desc: "ロボットが「コンベアを動かして」と頼む信号。プログラムの DO[1]=ON で出す" },
+  { k: "CONV", n: 1, by: "p", name: "入口コンベア", to: "PLC→コンベア", desc: "ワークを運ぶ入口コンベアの運転" },
+  { k: "SEN", n: 1, by: "s", name: "端にワーク", to: "センサー→PLC", desc: "入口コンベアの端までワークが来ると ON" },
+  { k: "DI", n: 1, by: "p", name: "ワーク到着", to: "PLC→ロボット", desc: "取りに来てよい、の合図。ロボットは WAIT DI[1]=ON で待つ" },
+  { k: "DI", n: 3, by: "p", name: "赤ワーク", to: "PLC→ロボット", desc: "端のワークが赤（NG）なら ON。SORT プログラムが置き先を決めるのに使う" },
+  { k: "DO", n: 3, by: "r", name: "取り出し中", to: "ロボット→PLC", desc: "取り出しの間 ON。PLC は入口コンベアを止めて、次のワークがぶつからないようにする" },
+  { k: "RO", n: 1, by: "r", name: "ハンド閉", to: "ロボット→ハンド", desc: "ハンドを閉じてワークをつかむ出力" },
+  { k: "DI", n: 2, by: "p", name: "載せてよい（青）", to: "PLC→ロボット", desc: "青の出口コンベアの載せ位置が空いている、の合図" },
+  { k: "DI", n: 4, by: "p", name: "載せてよい（赤）", to: "PLC→ロボット", desc: "赤の出口コンベアの載せ位置が空いている、の合図" },
+  { k: "DO", n: 2, by: "r", name: "1個完了", to: "ロボット→PLC", desc: "1 個置き終わるたびに短く ON にする信号（SAMPLE プログラムで使う）" },
+];
+const SIG_SEC = 20, SIG_H = 18;
+let sigT = 0, sigHold = false, sigSel = 3, sigHoldT = 0;
+const sigHist = SIGS.map(() => []);        // [時刻, ON/OFF] の変化だけを残す
+const ruleOf = (text, k, n) => {            // PLC のルールのうち、その出力を決めている最後の行
+  let hit = "";
+  for (const l of String(text).split(/\r?\n/)) {
+    const m = l.trim().match(/^(DI|M|CONV)\[\s*(\d+)\s*\]\s*=/i);
+    if (m && m[1].toUpperCase() === k && +m[2] === n) hit = l.trim();
+  }
+  return hit;
+};
+// PLC が出す信号は、初期ロジックのままのときだけ用途の名前を出す
+const sameRule = (k, n) => ruleOf(state.plc.text, k, n).replace(/\s+/g, "") === ruleOf(DEFAULT_PLC_ALL, k, n).replace(/\s+/g, "");
+const sigName = (g) => (g.k === "DI" && !sameRule(g.k, g.n) ? "（変更したルール）" : g.name);
+$("sigRows").innerHTML = SIGS.map((g, i) => `<div class="sg" data-i="${i}"><i></i><span class="id" style="color:${SIG_COL[g.by]}">${g.k}${g.n}</span><span class="nm"></span><span class="to">${g.to}</span></div>`).join("");
+const sigEls = [...$("sigRows").children];
+function sigInfo(extra = "") {
+  const g = SIGS[sigSel], rule = g.k === "DI" || g.k === "CONV" ? ruleOf(state.plc.text, g.k, g.n) : "";
+  const desc = g.k === "DI" && !sameRule(g.k, g.n) ? "PLC のルールを書き換えた信号" : g.desc;
+  $("sigInfo").innerHTML = `<b style="color:${SIG_COL[g.by]}">${g.k}${g.n} ${escapeHtml(sigName(g))}</b>：${desc}${extra ? `　<b>${extra}</b>` : ""}${rule ? `<br>PLC のルール: <span class="mono">${escapeHtml(rule)}</span>` : ""}`;
+  sigEls.forEach((el, i) => el.classList.toggle("sel", i === sigSel));
+}
+function refreshSigNames() {
+  SIGS.forEach((g, i) => (sigEls[i].querySelector(".nm").textContent = sigName(g)));
+  const nm = { DI: { 1: "ワーク到着", 2: "載せてよい(青)", 3: "赤ワーク", 4: "載せてよい(赤)", 8: "完了ランプ消灯" }, DO: { 1: "運転指令", 2: "1個完了", 3: "取り出し中" } };
+  for (const k of ["DI", "DO"]) for (const [n] of IO_DEF[k]) {
+    const ok = nm[k][n] && (k === "DO" || (n === 8 ? sameRule("M", 1) && !ruleOf(state.plc.text, "DI", 8) : sameRule("DI", n)));
+    ioEls[k + n].querySelector(".nm").textContent = `${k}${n}${ok ? " " + nm[k][n] : ""}`;
+  }
+  sigInfo();
+}
+function sigSample(dt) {
+  sigT += dt;
+  SIGS.forEach((g, i) => {
+    const h = sigHist[i], v = plcGet(g.k, g.n);
+    if (!h.length || h[h.length - 1][1] !== v) h.push([sigT, v]);
+    const from = (sigHold ? sigHoldT : sigT) - SIG_SEC;
+    while (h.length > 1 && h[1][0] < from) h.shift();
+  });
+}
+function drawSig() {
+  if ($("sig").classList.contains("closed")) return;
+  SIGS.forEach((g, i) => sigEls[i].classList.toggle("on", plcGet(g.k, g.n)));
+  const cv = $("sigCv"), d = window.devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (cv.width !== Math.round(w * d) || cv.height !== Math.round(h * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); }
+  const c = cv.getContext("2d"), now = sigHold ? sigHoldT : sigT, X = (t) => w - (now - t) / SIG_SEC * w;
+  c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, w, h);
+  c.font = "10px Consolas, monospace"; c.textAlign = "center";
+  for (let sec = 0; sec <= SIG_SEC; sec += 2) {
+    const x = w - sec / SIG_SEC * w; c.fillStyle = "#262d36"; c.fillRect(x, 0, 1, SIGS.length * SIG_H);
+    c.fillStyle = "#8a94a1"; if (sec && sec < SIG_SEC && (w > 420 || sec % 4 === 0)) c.fillText(`${sec}秒前`, x, h - 5);
+  }
+  SIGS.forEach((g, i) => {
+    const top = i * SIG_H + 4, bot = (i + 1) * SIG_H - 3, H = sigHist[i];
+    c.fillStyle = c.strokeStyle = SIG_COL[g.by]; c.lineWidth = 1.5; c.beginPath();
+    for (let j = 0; j < H.length; j++) {
+      if (H[j][0] > now) break;
+      const x1 = X(Math.min(now, j + 1 < H.length ? H[j + 1][0] : now)), xs = X(H[j][0]), x0 = Math.max(0, xs), y = H[j][1] ? top : bot;
+      if (x1 < 0) continue;
+      if (H[j][1]) { c.globalAlpha = 0.28; c.fillRect(x0, top, x1 - x0, bot - top); c.globalAlpha = 1; }
+      c.moveTo(x0, j && xs >= 0 ? (H[j][1] ? bot : top) : y); c.lineTo(x0, y); c.lineTo(x1, y);
+    }
+    c.stroke();
+  });
+}
+for (const ev of ["pointerover", "click"]) $("sigRows").addEventListener(ev, (e) => {
+  const b = e.target.closest(".sg"); if (b) { sigSel = +b.dataset.i; sigInfo(); }
+});
+$("sigCv").addEventListener("pointermove", (e) => {   // 触れた所の ON / OFF が何秒続いたか
+  const i = Math.floor(e.offsetY / SIG_H); if (i < 0 || i >= SIGS.length) return;
+  sigSel = i;
+  const now = sigHold ? sigHoldT : sigT, t = now - (1 - e.offsetX / $("sigCv").clientWidth) * SIG_SEC, H = sigHist[i];
+  let j = H.length - 1; while (j >= 0 && H[j][0] > t) j--;
+  if (j < 0) return sigInfo();
+  const open = j + 1 >= H.length || H[j + 1][0] > now, end = open ? now : H[j + 1][0];
+  sigInfo(`ここは ${H[j][1] ? "ON" : "OFF"}（${(end - H[j][0]).toFixed(1)} 秒${open ? "、続いている" : "間"}）`);
+});
+$("sigHold").addEventListener("click", () => {
+  sigHold = !sigHold; sigHoldT = sigT;
+  $("sigHold").textContent = sigHold ? "再開" : "一時停止";
+});
+$("sigFold").addEventListener("click", () => { $("sigFold").textContent = $("sig").classList.toggle("closed") ? "開く" : "閉じる"; });
+if (window.innerWidth <= 1150) $("sigFold").click();   // 狭い画面では最初は閉じておく
+
+// =============================================================
 //  PLC・コンベア タブ
 // =============================================================
 $("ioM").innerHTML = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `<span class="lb" id="M${n}"><i></i>M${n}</span>`).join("");
@@ -1841,6 +1989,7 @@ function syncPlcUi() {
   $("convRed").value = state.conv.redPct;
   $("convManual").disabled = state.plc.run;
   $("plcMsg").textContent = state.plc.run ? `${plcRules.length} ルールで運転中` : "停止中";
+  refreshSigNames();
 }
 $("plcApply").addEventListener("click", () => {
   const errs = loadPLC($("plcText").value);
@@ -2080,6 +2229,7 @@ function simStep(dt) {
   if (hitT > 0) { hitT -= dt; if (hitT <= 0) hitMark.visible = false; }
   updateWorks(dt);
   updateConveyor(dt);
+  sigSample(dt);
 }
 let last = performance.now();
 function tick(now) {
@@ -2087,6 +2237,7 @@ function tick(now) {
   simStep(dt);
   updateDisplay();
   renderIO();
+  drawSig();
   if (regsDirty) renderRegs();
   renderMon(dt);
   if (exec.running && !exec.waitC) $("runState").textContent = `${exec.step ? "ステップ実行中" : "実行中"}  ${exec.time.toFixed(1)} 秒`;
