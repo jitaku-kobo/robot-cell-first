@@ -34,7 +34,16 @@
   #monitor .sep { border-top: 1px solid #3a414c; margin: 6px 0; }
   aside { background: var(--panel); color: var(--text); overflow-y: auto; overflow-x: hidden; padding: 10px 12px 20px; font-size: 13px; }
   #panel { width: 360px; }
-  #tp { width: 400px; border-right: 1px solid #000; }
+  #tp { width: 400px; border-right: 1px solid #000; display: flex; flex-direction: column; padding-bottom: 10px; }
+  /* 左パネル: プログラムが残りの高さを使い、実行と編集はいつも下に見えている */
+  #tp > * { flex: none; } #tp section { padding: 8px 10px; margin-bottom: 8px; } #tp section:last-child { margin-bottom: 0; }
+  #tp > #progSec { flex: 1 1 0; min-height: 250px; display: flex; flex-direction: column; }
+  #edit-teach, #edit-ins, #edit-etc { height: 162px; }
+  #edit-ins { display: flex; flex-direction: column; } #insFields { flex: 1; }
+  #insFields .row { flex-wrap: nowrap; white-space: nowrap; } #insFields select { min-width: 0; } #insFields input[type=number] { width: 62px; }
+  #insPrev { background: #101317; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; font-family: Consolas, "MS Gothic", monospace;
+             font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #insPrev.bad { color: var(--err); } #insBtn { background: #2f6b3f; border-color: #3d8a52; font-weight: 700; }
   h1 { font-size: 16px; margin: 4px 0 10px; color: var(--accent); }
   section { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
   h2 { font-size: 13px; margin: 0 0 8px; color: var(--muted); font-weight: 600; letter-spacing: .05em; }
@@ -89,7 +98,7 @@
   .k2 { color: var(--accent); }
 
   /* TP プログラム表示 */
-  #progList { background: #101317; border: 1px solid var(--line); border-radius: 6px; height: 320px; overflow-y: auto;
+  #progList { background: #101317; border: 1px solid var(--line); border-radius: 6px; flex: 1 1 0; min-height: 0; overflow-y: auto;
               font-family: Consolas, "MS Gothic", monospace; font-size: 13px; padding: 4px 0; }
   .ln { display: flex; padding: 3px 8px; cursor: pointer; white-space: pre; }
   .ln:hover { background: #1c2229; }
@@ -100,12 +109,13 @@
   .ln.flow .tx { color: #ffd479; }
   .ln.bad .tx { color: var(--err); }
   .ln.end .tx { color: var(--muted); }
-  #progText { width: 100%; height: 320px; resize: vertical; }
-  #runState { font-family: Consolas, monospace; }
+  #textEdit { flex: 1 1 0; min-height: 0; flex-direction: column; } #progText { width: 100%; flex: 1; min-height: 0; resize: none; }
+  #runState { font-family: Consolas, monospace; color: var(--text); font-weight: normal; margin-left: 8px; letter-spacing: 0; }
   .runbar button { flex: 1; font-weight: 700; }
   #runBtn { background: #2f6b3f; border-color: #3d8a52; }
   #stopBtn { background: #7a2f2f; border-color: #9a3d3d; }
-  #posInfo { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); white-space: pre; line-height: 1.5; margin-top: 6px; }
+  #resetBtn { background: #2b4a73; border-color: #3d679c; }
+  #posInfo { font-family: Consolas, monospace; font-size: 12px; color: var(--muted); white-space: pre; line-height: 1.5; margin-top: 4px; height: 54px; overflow: hidden; }
 
   /* 信号のタイムチャート */
   #center { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -141,13 +151,19 @@
   #plcAdv summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   #ioDI .lb, #ioDO .lb { justify-content: flex-start; padding-left: 8px; font-size: 11px; white-space: nowrap; }
 
+  @media (max-height: 780px) and (min-width: 1151px) { /* ノート PC など低い画面: 余白を詰めてプログラム欄を広くする */
+    #tp { padding-top: 6px; } #tp h1, #tp #posInfo { display: none; }
+    #tp button, #tp select { padding-top: 3px; padding-bottom: 3px; } #tp .row { margin: 3px 0; } #tp .seg { margin-bottom: 4px; }
+    #tp section { padding: 5px 10px; margin-bottom: 5px; } #tp h2 { margin-bottom: 4px; }
+    #edit-teach, #edit-ins, #edit-etc { height: 126px; } #insPrev { padding: 3px 8px; }
+  }
   @media (max-width: 1150px) {
     #center { flex: none; width: 100%; }
     #sigRows { width: 150px; } .sg .to { display: none; }
     #app { flex-direction: column; height: auto; }
     #center #view { height: 60vh; flex: none; }
     #panel, #tp { width: 100%; }
-    #tp { order: 3; }
+    #tp { order: 3; } #tp > #progSec { flex: none; height: 460px; }
     #status { top: 36px; bottom: auto; right: 12px; max-width: none; width: fit-content; font-size: 12px; padding: 6px 10px; } /* 上に横長で出す（下はモニター） */
   }
 </style>
@@ -174,8 +190,8 @@
       <button id="delProgBtn">削除</button>
     </div>
 
-    <section>
-      <div id="progList"></div>
+    <section id="progSec">
+      <div id="progList" title="行をダブルクリックすると、その行を書き換えられます"></div>
       <div id="textEdit" style="display:none">
         <textarea id="progText" spellcheck="false"></textarea>
         <div class="row">
@@ -183,96 +199,104 @@
           <button id="textCancel" class="grow">キャンセル</button>
         </div>
       </div>
-      <div class="small">行をダブルクリックすると、その行を書き換えられます。</div>
+      <div class="row editArea" id="lineOps">
+        <button id="delBtn" class="grow">行削除</button>
+        <button id="upBtn" title="選んだ行を上へ">↑</button>
+        <button id="downBtn" title="選んだ行を下へ">↓</button>
+        <button id="textBtn" class="grow">テキスト編集</button>
+      </div>
       <div id="posInfo"></div>
     </section>
 
-    <section>
-      <h2>実行</h2>
+    <section title="表示中のプログラムを、カーソル行から実行します。右の「速度」がオーバーライドとして掛かります">
+      <h2>実行 <span id="runState">停止中</span></h2>
       <div class="row runbar">
         <button id="runBtn">▶ 実行</button>
         <button id="stepBtn">ステップ</button>
         <button id="stopBtn">■ 停止</button>
         <button id="topBtn">先頭へ</button>
       </div>
+      <div class="row runbar">
+        <button id="resetBtn" title="プログラムを止めて、ロボット・ワーク・コンベア・信号を最初の状態に戻します。プログラムは消えません">↺ リセット（最初の状態に戻す）</button>
+      </div>
       <div class="row">
         <label><input type="checkbox" id="loopChk"> 繰り返し</label>
-        <span class="small">WAIT タイムアウト</span><input type="number" id="toIn" value="10" min="0.1" step="0.5" style="width:56px"><span class="small">秒</span>
+        <span class="small" style="margin-left:auto">WAIT タイムアウト</span><input type="number" id="toIn" value="10" min="0.1" step="0.5" style="width:56px"><span class="small">秒</span>
       </div>
-      <div class="row"><span id="runState">停止中</span></div>
-      <div class="small">表示中のプログラムを、カーソル行から実行します。右の「速度」がオーバーライドとして掛かります。</div>
     </section>
 
     <section id="editSec">
-      <h2>教示（今のロボット位置を記録）</h2>
-      <div class="seg" id="mtypeSel">
-        <button data-m="J" class="on">J 各軸</button>
-        <button data-m="L">L 直線</button>
+      <div class="seg" id="editTabs">
+        <button data-e="teach" class="on">位置の教示</button>
+        <button data-e="ins">命令の追加</button>
+        <button data-e="etc" style="flex:.6">その他</button>
       </div>
-      <div class="row">
-        速度 <input type="number" id="spdIn" value="100" min="1" style="width:70px"> <span id="spdUnit">%</span>
-        <select id="termSel" style="margin-left:auto">
-          <option value="FINE">FINE</option>
-          <option value="0">CNT0</option><option value="25">CNT25</option><option value="50" selected>CNT50</option>
-          <option value="75">CNT75</option><option value="100">CNT100</option>
-        </select>
+      <div class="editArea" id="edit-teach">
+        <div class="row" style="flex-wrap:nowrap">
+          <div class="seg grow" id="mtypeSel" style="margin:0">
+            <button data-m="J" class="on">J 各軸</button>
+            <button data-m="L">L 直線</button>
+          </div>
+          速度 <input type="number" id="spdIn" value="100" min="1" style="width:60px"> <span id="spdUnit">%</span>
+        </div>
+        <div class="row" style="flex-wrap:nowrap">
+          <select id="termSel" title="止まり方（FINE＝ぴったり止まる、CNT＝止まらず通過）">
+            <option value="FINE">FINE</option>
+            <option value="0">CNT0</option><option value="25">CNT25</option><option value="50" selected>CNT50</option>
+            <option value="75">CNT75</option><option value="100">CNT100</option>
+          </select>
+          <span style="margin-left:auto">補正</span> <select id="offSel" style="min-width:0"><option value="">なし</option><option value="Offset">Offset</option><option value="Tool_Offset">Tool_Offset</option></select>
+          <span style="white-space:nowrap">PR[<input type="number" id="offPR" value="1" min="1" max="10" style="width:42px">]</span>
+        </div>
+        <div class="row">
+          <button id="pointBtn" class="grow" title="今のロボット位置を、新しい点として記録します">＋ 点教示</button>
+          <button id="touchBtn" class="grow" title="選んだ行の点を、今のロボット位置に書き換えます">位置修正</button>
+        </div>
+        <div class="row">
+          <button id="gotoBtn" class="grow">この点へ移動</button>
+          <button id="applyBtn" class="grow">設定を選択行へ</button>
+        </div>
       </div>
-      <div class="row">
-        補正 <select id="offSel"><option value="">なし</option><option value="Offset">Offset</option><option value="Tool_Offset">Tool_Offset</option></select>
-        PR[<input type="number" id="offPR" value="1" min="1" max="10" style="width:46px">]
-      </div>
-      <div class="row">
-        <button id="pointBtn" class="grow">＋ 点教示</button>
-        <button id="touchBtn" class="grow">位置修正</button>
-      </div>
-      <div class="row">
-        <button id="gotoBtn" class="grow">この点へ移動</button>
-        <button id="applyBtn" class="grow">設定を選択行へ</button>
-      </div>
-      <h2 style="margin-top:12px">命令の追加・編集</h2>
-      <div class="row">
-        <select id="insSel" class="grow">
-          <optgroup label="ハンド・入出力">
-            <option value="close">ハンド閉＋閉端確認（3行）</option>
-            <option value="open">ハンド開＋開端確認（3行）</option>
-            <option>DO[1]=ON</option>
-            <option>DO[1]=PULSE,0.5sec</option>
+      <div class="editArea" id="edit-ins" style="display:none">
+        <div class="row"><select id="insSel" class="grow" title="命令の種類">
+          <optgroup label="信号（I/O）">
+            <option value="wait">信号を待つ　WAIT</option>
+            <option value="out">信号を出す　DO / RO</option>
+            <option value="ifio">信号で分かれる　IF</option>
           </optgroup>
-          <optgroup label="待ち">
-            <option>WAIT DI[1]=ON</option>
-            <option>WAIT DI[1]=ON TIMEOUT,LBL[99]</option>
-            <option>WAIT 0.50(sec)</option>
+          <optgroup label="ハンド・時間">
+            <option value="hand">ハンドを開閉する（確認つき 3行）</option>
+            <option value="sec">時間を待つ　WAIT 秒</option>
           </optgroup>
-          <optgroup label="レジスタ・分岐">
-            <option>R[1]=0</option>
-            <option>R[1]=R[1]+1</option>
-            <option>PR[1,1]=R[1]*100</option>
-            <option>LBL[1]</option>
-            <option>JMP LBL[1]</option>
-            <option>IF R[1]&lt;3,JMP LBL[1]</option>
-            <option>IF DI[1]=ON,CALL PICK</option>
-            <option value="call">CALL（プログラム呼び出し）</option>
-            <option>END</option>
+          <optgroup label="流れ">
+            <option value="lbl">目印を付ける　LBL</option>
+            <option value="jmp">目印へ飛ぶ　JMP</option>
+            <option value="call">別のプログラムを呼ぶ　CALL</option>
+            <option value="end">ここで終わる　END</option>
           </optgroup>
-          <optgroup label="座標系・その他">
-            <option>UFRAME_NUM=0</option>
-            <option>UTOOL_NUM=1</option>
-            <option value="comment">コメント !</option>
+          <optgroup label="数値（レジスタ）">
+            <option value="r">数値を入れる・数える　R</option>
+            <option value="ifr">数値で分かれる　IF R</option>
+            <option value="waitr">数値を待つ　WAIT R</option>
+            <option value="pr">位置のずらし量を入れる　PR</option>
           </optgroup>
-        </select>
-        <button id="insBtn">追加</button>
+          <optgroup label="座標系・メモ">
+            <option value="uf">ユーザー座標を選ぶ　UFRAME</option>
+            <option value="ut">ツール座標を選ぶ　UTOOL</option>
+            <option value="comment">コメント　!</option>
+          </optgroup>
+        </select></div>
+        <div id="insFields"></div>
+        <div class="row" style="flex-wrap:nowrap">
+          <div id="insPrev" class="grow" title="この行が、選んでいる行の下に入ります"></div>
+          <button id="insBtn" title="選んでいる行の下に入れます">↓ 追加</button>
+        </div>
       </div>
-      <div class="row">
-        <button id="delBtn" class="grow">行削除</button>
-        <button id="upBtn">↑</button>
-        <button id="downBtn">↓</button>
-        <button id="textBtn" class="grow">テキスト編集</button>
+      <div class="editArea" id="edit-etc" style="display:none">
+        <div class="row"><button id="sampleBtn" class="grow">サンプルを再作成</button></div>
+        <div class="row"><button id="clearBtn" class="grow">このプログラムを全消去</button></div>
+        <div class="small">プログラム・レジスタ・座標系はブラウザに自動保存されます。</div>
       </div>
-      <div class="row">
-        <button id="sampleBtn" class="grow">サンプルを再作成</button>
-        <button id="clearBtn" class="grow">このプログラムを全消去</button>
-      </div>
-      <div class="small">プログラム・レジスタ・座標系はブラウザに自動保存されます。</div>
     </section>
   </aside>
 
@@ -545,13 +569,14 @@ let q = HOME.slice();
 //  保存データ（プログラム・レジスタ・座標系）
 // =============================================================
 const STORE_KEY = "robosim.v2", OLD_KEY = "robosim.program.v1";
+const DEFAULT_PROG = "SORT"; // 最初に開くサンプル（コンベアで取って、コンベアへ流す）
 const zeros6 = () => [0, 0, 0, 0, 0, 0];
 function samplePos(x, y, z) { return { q: K.ik(K.poseFromXYZWPR([x, y, z, 180, 0, 0]), HAND_TOOL, HOME).q, uf: 0, ut: 1 }; }
 function samplePrograms() {
   return {
     SAMPLE: {
       lines: [
-        "!サンプル: ワークを3個並べる",
+        "!サンプル: ワークを机の置き場に3個並べる",
         "UFRAME_NUM=0",
         "UTOOL_NUM=1",
         "PR[1,1]=0",
@@ -735,8 +760,8 @@ function defaultState() {
   for (let i = 1; i <= PG.N_UT; i++) UT[i] = zeros6();
   UF[1] = [650, -400, 700, 0, 0, 0];
   UT[1] = HAND_TOOL.slice();
-  return { programs: samplePrograms(), current: "SAMPLE", regs: { R: {}, PR: {} }, frames: { UF, UT }, active: { uf: 0, ut: 1 }, timeout: 10,
-    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 12 };
+  return { programs: samplePrograms(), current: DEFAULT_PROG, regs: { R: {}, PR: {} }, frames: { UF, UT }, active: { uf: 0, ut: 1 }, timeout: 10,
+    plc: { text: DEFAULT_PLC_ALL, run: true }, conv: { speed: 250, feed: true, interval: 3, downstream: { 2: true, 3: true }, redPct: 30 }, samplesV: 13 };
 }
 function normPos(pos) {
   const out = {};
@@ -780,6 +805,14 @@ function normalizeState(s) {
   if (s.samplesV < 12) { // 使っていない完了ランプ M[1] を初期ルールから外す（書き換えてあればそのまま）
     s.plc.text = s.plc.text.replace("!--- 完了ランプ ---\n!完了パルス DO[2] で M[1] を自己保持。DI[8] でリセット\nM[1] = (DO[2] OR M[1]) AND NOT DI[8]\n", "");
     s.samplesV = 12;
+  }
+  if (s.samplesV < 13) { // 標準を SAMPLE（机に並べる）から SORT（コンベアへ流す）へ。SAMPLE を書き換えていれば選択はそのまま
+    const A = s.programs.SAMPLE, B = samplePrograms().SAMPLE, body = (P) => JSON.stringify([P.lines.slice(1), P.pos]);
+    if (A && body(A) === body(B)) {
+      A.lines = B.lines;
+      if (s.current === "SAMPLE" && s.programs[DEFAULT_PROG]) s.current = DEFAULT_PROG;
+    }
+    s.samplesV = 13;
   }
   if (!s.programs[s.current]) s.current = Object.keys(s.programs)[0];
   return s;
@@ -1549,7 +1582,7 @@ $("oriResetBtn").addEventListener("click", () => {
   if (!s) { setStatus("この位置ではハンドを真下に向けられません（位置を変えてください）", "err"); return; }
   startMove(s.q, "姿勢リセット中（W=180, P=0, R=0）");
 });
-$("initBtn").addEventListener("click", () => {
+function resetAll() {
   stopJog(); motion = null;
   if (exec.running) exec.halt("停止しました");
   q = HOME.slice();
@@ -1563,8 +1596,11 @@ $("initBtn").addEventListener("click", () => {
   clearTrail();
   setView("iso");
   buildInputs(currentValues());
-  setStatus("すべて初期状態に戻しました（プログラム・レジスタ・座標系はそのまま）", "ok");
-});
+  showProgram(runRoot); cursor = 0; $("runState").textContent = "停止中"; renderProgram(); setRunUi(); // 実行を始めたプログラムの先頭へ
+  setStatus("最初の状態に戻しました（プログラム・レジスタ・座標系はそのまま）", "ok");
+}
+$("initBtn").addEventListener("click", resetAll);
+$("resetBtn").addEventListener("click", resetAll);
 
 // =============================================================
 //  レジスタ と 座標系 の画面
@@ -1634,7 +1670,7 @@ function showProgram(name) {
 }
 $("progSel").addEventListener("change", () => {
   if (busy()) { $("progSel").value = viewName; return; }
-  viewName = $("progSel").value; state.current = viewName; cursor = 0; save(); renderProgram();
+  viewName = runRoot = $("progSel").value; state.current = viewName; cursor = 0; save(); renderProgram();
 });
 function askName(msg, def) {
   const s = prompt(msg + "\n（英大文字・数字・_ で 16 文字まで。例: PICK2）", def || "");
@@ -1691,6 +1727,7 @@ function renderProgram() {
     if (top < progList.scrollTop || top > progList.scrollTop + h - 24) progList.scrollTop = top - h / 2;
   }
   renderPosInfo();
+  insRefresh();
 }
 function renderPosInfo() {
   const ins = PG.parseLine(prog().lines[cursor] ?? "");
@@ -1776,18 +1813,108 @@ $("applyBtn").addEventListener("click", () => {
   if (!ins || ins.target !== "P") { setStatus("P[ ] の動作命令の行を選んでください", "warn"); return; }
   prog().lines[cursor] = motionFromSettings(ins.p); save(); renderProgram();
 });
+// 命令の追加: 種類を選ぶ → その命令に要る項目だけ出す → できあがる行を見て追加
+const insV = { hand: "close", sig: "DI[1]", on: "ON", out: "DO[1]", act: "ON", psec: 0.5, to: "", sec: 0.5, go: "JMP", jmp: "", call: "",
+  lbl: "", lblText: "", r: 1, rop: "=", rval: 0, cop: "<", cval: 3, pr: 1, ax: 1, expr: "R[1]*100", uf: 0, ut: 1, text: "" };
+let insReady = false, insSigOld = "";
+const insLabels = () => prog().lines.map(PG.parseLine).filter((x) => x.type === "lbl");
+const insFreeLbl = () => { const u = new Set(insLabels().map((x) => x.n)); let n = 1; while (u.has(n)) n++; return n; };
+function insFieldsHtml(kind) {
+  const opt = (list, v) => list.map(([k, l]) => `<option value="${escapeHtml(k)}"${String(k) === String(v) ? " selected" : ""}>${escapeHtml(l)}</option>`).join("");
+  const sel = (key, list, cls = "") => {
+    if (!list.some(([k]) => String(k) === String(insV[key]))) insV[key] = list.length ? list[0][0] : "";
+    return `<select data-k="${key}" class="${cls}">${opt(list, insV[key])}</select>`;
+  };
+  const num = (key, min, max, step = 1) => `<input type="number" data-k="${key}" value="${escapeHtml(insV[key])}" min="${min}" max="${max}" step="${step}">`;
+  const txt = (key, ph) => `<input type="text" class="grow" data-k="${key}" value="${escapeHtml(insV[key])}" placeholder="${ph}">`;
+  const HEAD = { DI: "DI：外（PLC）から受け取る", RI: "RI：ハンドのセンサー", DO: "DO：外（PLC）へ出す", RO: "RO：ハンドを動かす" };
+  const io = (key, kinds) => `<select data-k="${key}" class="grow">` + kinds.map((k) =>
+    `<optgroup label="${HEAD[k]}">${opt(IO_DEF[k].map(([n]) => [`${k}[${n}]`, ioLabel(k, n)]), insV[key])}</optgroup>`).join("") + "</select>";
+  const onoff = () => sel("on", [["ON", "ON"], ["OFF", "OFF"]]);
+  const row = (...x) => `<div class="row">${x.join(" ")}</div>`;
+  const seen = new Set(), labels = insLabels().filter((x) => !seen.has(x.n) && seen.add(x.n)).map((x) => [x.n, `LBL[${x.n}${x.text ? ":" + x.text : ""}]`]);
+  const free = insFreeLbl(), lblList = [...labels, [free, `LBL[${free}]（あとで付ける）`]];
+  const progs = Object.keys(state.programs).filter((n) => n !== viewName).sort().map((n) => [n, n]);
+  const go = () => row("なら", sel("go", [["JMP", "飛ぶ"], ["CALL", "呼ぶ"]]), insV.go === "CALL" ? sel("call", progs, "grow") : sel("jmp", lblList, "grow"));
+  const cmp = () => [`R[${num("r", 1, 20)}]`, "が", sel("cop", [["<", "＜ より小さい"], ["<=", "≦ 以下"], ["=", "＝ 等しい"], ["<>", "≠ 違う"], [">=", "≧ 以上"], [">", "＞ より大きい"]], "grow"), num("cval", -9999, 9999, "any")];
+  const timeout = () => row("時間切れ", sel("to", [["", "なし（ずっと待つ）"], ...lblList.map(([n, l]) => [n, l + " へ"])], "grow"));
+  switch (kind) {
+    case "wait": return row(io("sig", ["DI", "RI", "DO", "RO"]), "が", onoff()) + timeout();
+    case "waitr": return row(...cmp()) + timeout();
+    case "ifio": return row(io("sig", ["DI", "RI", "DO", "RO"]), "が", onoff()) + go();
+    case "ifr": return row(...cmp()) + go();
+    case "out": return row(io("out", ["DO", "RO"]), "を", sel("act", [["ON", "ON"], ["OFF", "OFF"], ["PULSE", "一瞬だけ ON"]])) + (insV.act === "PULSE" ? row("ON の時間", num("psec", 0.1, 60, 0.1), "秒") : "");
+    case "hand": return row(sel("hand", [["close", "閉じる → 閉じたか確認"], ["open", "開く → 開いたか確認"]], "grow"));
+    case "sec": return row(num("sec", 0, 600, 0.1), "秒 待つ");
+    case "lbl": return row("番号", num("lbl", 1, 999), "名前", txt("lblText", "なくてもよい"));
+    case "jmp": return row(sel("jmp", lblList, "grow"), "へ飛ぶ");
+    case "call": return row(sel("call", progs, "grow"), "を呼ぶ");
+    case "r": return row(`R[${num("r", 1, 20)}]`, sel("rop", [["=", "に入れる"], ["+", "に足す"], ["-", "から引く"]], "grow"), num("rval", -9999, 9999, "any"));
+    case "pr": return row(`PR[${num("pr", 1, 10)}]`, "の", sel("ax", LABELS.cart.map((l, i) => [i + 1, l])), "に", txt("expr", "数字か式"));
+    case "uf": return row(sel("uf", [0, 1, 2, 3, 4, 5].map((n) => [n, n ? `ユーザー座標 ${n}` : "0（ワールドと同じ）"]), "grow"));
+    case "ut": return row(sel("ut", [1, 2, 3, 4, 5].map((n) => [n, `ツール座標 ${n}`]), "grow"));
+    case "comment": return row(txt("text", "メモを書く（動きには関係なし）"));
+    default: return row('<span class="small">この行でプログラムを終わります。</span>');
+  }
+}
+function insLines() {
+  const v = insV, kind = $("insSel").value;
+  const go = () => (v.go === "CALL" ? `CALL ${v.call}` : `JMP LBL[${v.jmp}]`), to = v.to === "" ? "" : ` TIMEOUT,LBL[${v.to}]`;
+  switch (kind) {
+    case "wait": return [`WAIT ${v.sig}=${v.on}${to}`];
+    case "waitr": return [`WAIT R[${v.r}]${v.cop}${v.cval}${to}`];
+    case "ifio": return [`IF ${v.sig}=${v.on},${go()}`];
+    case "ifr": return [`IF R[${v.r}]${v.cop}${v.cval},${go()}`];
+    case "out": return [v.act === "PULSE" ? `${v.out}=PULSE,${v.psec}sec` : `${v.out}=${v.act}`];
+    case "hand": return v.hand === "close" ? ["RO[2]=OFF", "RO[1]=ON", "WAIT RI[1]=ON"] : ["RO[1]=OFF", "RO[2]=ON", "WAIT RI[2]=ON"];
+    case "sec": return [`WAIT ${v.sec}(sec)`];
+    case "lbl": return [`LBL[${v.lbl}${v.lblText.trim() ? ":" + v.lblText.trim() : ""}]`];
+    case "jmp": return [`JMP LBL[${v.jmp}]`];
+    case "call": return [`CALL ${v.call}`];
+    case "r": return [v.rop === "=" ? `R[${v.r}]=${v.rval}` : `R[${v.r}]=R[${v.r}]${v.rop}${v.rval}`];
+    case "pr": return [`PR[${v.pr},${v.ax}]=${v.expr}`];
+    case "uf": return [`UFRAME_NUM=${v.uf}`];
+    case "ut": return [`UTOOL_NUM=${v.ut}`];
+    case "comment": return [`!${v.text}`];
+    default: return ["END"];
+  }
+}
+function insCheck() { // 追加できる行か。{ lines } か { err }
+  const ins = insLines().map(PG.parseLine), bad = ins.find((x) => x.type === "error");
+  if (bad) return { err: "入力を確認してください" };
+  if (ins[0].type === "lbl" && insLabels().some((x) => x.n === ins[0].n)) return { err: `LBL[${ins[0].n}] はもうあります` };
+  return { lines: ins.map(PG.format) };
+}
+function insPreview() {
+  const c = insCheck(), el = $("insPrev");
+  el.textContent = c.err || c.lines.join(" / "); el.classList.toggle("bad", !!c.err);
+  $("insBtn").disabled = !!c.err || exec.running;
+}
+function insBuild() { $("insFields").innerHTML = insFieldsHtml($("insSel").value); insPreview(); }
+// ラベル・プログラム・信号の名前が変わったときだけ、選択肢を作り直す
+function insRefresh() {
+  if (!insReady || exec.running) return;
+  const now = JSON.stringify([viewName, Object.keys(state.programs), insLabels().map((x) => [x.n, x.text]), IO_DEF.DI.map(([n]) => ioLabel("DI", n))]);
+  if (now !== insSigOld) {
+    insSigOld = now;
+    if (insV.lbl === "" || insLabels().some((x) => x.n === +insV.lbl)) insV.lbl = insFreeLbl();
+    insBuild();
+  } else insPreview();
+}
+$("insSel").addEventListener("change", insBuild);
+$("insFields").addEventListener("input", (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  insV[k] = e.target.value;
+  if (k === "act" || k === "go") insBuild(); else insPreview();
+});
 $("insBtn").addEventListener("click", () => {
   if (guard()) return;
-  const sel = $("insSel"), v = sel.value;
-  if (v === "close") insertAfterCursor(["RO[2]=OFF", "RO[1]=ON", "WAIT RI[1]=ON"]);
-  else if (v === "open") insertAfterCursor(["RO[1]=OFF", "RO[2]=ON", "WAIT RI[2]=ON"]);
-  else if (v === "comment") { const t = prompt("コメントを入力", ""); if (t !== null) insertAfterCursor(["!" + t]); }
-  else if (v === "call") {
-    const names = Object.keys(state.programs).filter((n) => n !== viewName).sort();
-    const t = prompt(`呼び出すプログラム名\n（あるもの: ${names.join(", ") || "なし"}）`, names[0] || "");
-    if (t !== null && t.trim()) insertAfterCursor(["CALL " + t.trim().toUpperCase()]);
-  } else insertAfterCursor([sel.options[sel.selectedIndex].text]);
-  setStatus("追加しました。番号などはダブルクリックで書き換えられます", "ok");
+  const c = insCheck();
+  if (c.err) { setStatus(c.err, "err"); return; }
+  insV.lblText = ""; insV.to = ""; // 名前と時間切れは次の行に持ち越さない
+  insertAfterCursor(c.lines);
+  insBuild();
+  setStatus(`追加しました: ${c.lines.join(" / ")}`, "ok");
 });
 function removeUnusedPositions() {
   const P = prog();
@@ -1810,10 +1937,15 @@ function moveLine(d) {
 }
 $("upBtn").addEventListener("click", () => moveLine(-1));
 $("downBtn").addEventListener("click", () => moveLine(1));
+$("editTabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  $("editTabs").querySelectorAll("button").forEach((x) => x.classList.toggle("on", x === b));
+  for (const k of ["teach", "ins", "etc"]) $("edit-" + k).style.display = k === b.dataset.e ? "" : "none";
+});
 $("sampleBtn").addEventListener("click", () => {
-  if (guard() || !confirm("SAMPLE / PICK / PLACE をサンプルの内容で作り直しますか？（他のプログラムはそのまま）")) return;
+  if (guard() || !confirm(`サンプル（${Object.keys(samplePrograms()).join(" / ")}）を最初の内容で作り直しますか？（自分で追加したプログラムはそのまま）`)) return;
   Object.assign(state.programs, samplePrograms());
-  viewName = state.current = "SAMPLE"; cursor = 0; save(); fillProgSel(); renderProgram();
+  viewName = runRoot = state.current = DEFAULT_PROG; cursor = 0; save(); fillProgSel(); renderProgram();
 });
 $("clearBtn").addEventListener("click", () => {
   if (guard() || !confirm(`${viewName} の命令と教示位置をすべて消しますか？`)) return;
@@ -1824,10 +1956,10 @@ $("clearBtn").addEventListener("click", () => {
 $("textBtn").addEventListener("click", () => {
   if (guard()) return;
   $("progText").value = prog().lines.join("\n");
-  progList.style.display = "none"; $("textEdit").style.display = "";
+  progList.style.display = "none"; $("textEdit").style.display = "flex"; $("lineOps").style.display = "none";
   $("editSec").style.opacity = .5;
 });
-function closeText() { progList.style.display = ""; $("textEdit").style.display = "none"; $("editSec").style.opacity = 1; }
+function closeText() { progList.style.display = ""; $("textEdit").style.display = "none"; $("lineOps").style.display = ""; $("editSec").style.opacity = 1; }
 $("textCancel").addEventListener("click", closeText);
 $("textApply").addEventListener("click", () => {
   const lines = $("progText").value.replace(/\r/g, "").split("\n");
@@ -1876,9 +2008,10 @@ const exec = new PG.Executor({
 function setRunUi() {
   const r = exec.running;
   ["stepBtn", "topBtn", "runBtn", "progSel", "newProgBtn", "renProgBtn", "delProgBtn", "ufSel", "utSel"].forEach((id) => ($(id).disabled = r));
-  document.querySelectorAll("#editSec button, #editSec select, #editSec input").forEach((x) => (x.disabled = r));
+  document.querySelectorAll(".editArea button, .editArea select, .editArea input").forEach((x) => (x.disabled = r));
   if (r) $("runState").textContent = exec.step ? "ステップ実行中" : "実行中…";
   else if (!/サイクル/.test($("runState").textContent)) $("runState").textContent = "停止中";
+  insRefresh();
 }
 function run(step) {
   if (exec.running) return;
@@ -1942,13 +2075,18 @@ function sigInfo(extra = "") {
   $("sigInfo").innerHTML = `<b style="color:${SIG_COL[g.by]}">${g.k}${g.n} ${escapeHtml(sigName(g))}</b>：${desc}${extra ? `　<b>${extra}</b>` : ""}`;
   sigEls.forEach((el, i) => el.classList.toggle("sel", i === sigSel));
 }
+const IO_NAMES = {
+  DI: { 1: "ワーク到着", 2: "載せてよい(青)", 3: "赤ワーク", 4: "載せてよい(赤)" }, DO: { 1: "運転指令", 2: "1個完了", 3: "取り出し中" },
+  RI: { 1: "ハンド閉じた", 2: "ハンド開いた", 3: "ワークあり" }, RO: { 1: "ハンド閉", 2: "ハンド開" },
+};
+function ioLabel(k, n) {
+  const nm = IO_NAMES[k][n];
+  return `${k}${n}${nm && (k !== "DI" || sameRule("DI", n)) ? " " + nm : ""}`;
+}
 function refreshSigNames() {
   SIGS.forEach((g, i) => (sigEls[i].querySelector(".nm").textContent = sigName(g)));
-  const nm = { DI: { 1: "ワーク到着", 2: "載せてよい(青)", 3: "赤ワーク", 4: "載せてよい(赤)" }, DO: { 1: "運転指令", 2: "1個完了", 3: "取り出し中" } };
-  for (const k of ["DI", "DO"]) for (const [n] of IO_DEF[k]) {
-    const ok = nm[k][n] && (k === "DO" || sameRule("DI", n));
-    ioEls[k + n].querySelector(".nm").textContent = `${k}${n}${ok ? " " + nm[k][n] : ""}`;
-  }
+  for (const k of ["DI", "DO"]) for (const [n] of IO_DEF[k]) ioEls[k + n].querySelector(".nm").textContent = ioLabel(k, n);
+  insRefresh();
   sigInfo();
 }
 function sigSample(dt) {
@@ -2312,7 +2450,8 @@ window.__sim = { exec, get q() { return q; }, set q(v) { q = v; }, state, simSte
   get held() { return heldW; }, get doneCount() { return doneCount; }, get cursor() { return cursor; }, get viewName() { return viewName; },
   showProgram: (n) => { showProgram(n); renderProgram(); } };
 
-setStatus(`準備完了。${window.innerWidth <= 1150 ? "下" : "左"}の ▶実行 でサンプル（ワーク3個並べ）が動きます`, "ok");
+insReady = true; insRefresh();
+setStatus(`準備完了。${window.innerWidth <= 1150 ? "下" : "左"}の ▶実行 で${viewName === DEFAULT_PROG ? "サンプル（コンベアのワークを色で仕分けて流す）" : " " + viewName + " "}が動きます`, "ok");
 requestAnimationFrame(tick);
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "0dfe81b4d3fd4384960cbb2185b3362d"}'></script><!-- End Cloudflare Web Analytics -->
